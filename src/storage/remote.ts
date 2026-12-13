@@ -31,6 +31,7 @@ export interface Remote {
 /** Traduit les erreurs de Supabase en messages compréhensibles. */
 export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
+  if (/signups? (not allowed|are disabled)|signup_disabled/i.test(msg)) return 'Les inscriptions sont fermées : demandez à la personne qui gère l’application de créer votre compte.';
   if (/invalid login credentials/i.test(msg)) return 'E-mail ou mot de passe incorrect.';
   if (/email not confirmed/i.test(msg)) return 'Confirmez d’abord votre adresse avec le lien reçu par e-mail.';
   if (/already registered|already exists/i.test(msg)) return 'Un compte existe déjà avec cet e-mail : connectez-vous.';
