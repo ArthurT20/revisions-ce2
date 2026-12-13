@@ -273,3 +273,13 @@ form .btn--danger:not(:disabled) { background: #B83232; color: #fff; }
 .cell--sm { width: 18px; height: 18px; border-radius: 4px; display: inline-block; }
 .grid-row__label--word { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip--sm { min-height: 34px !important; font-size: 13px !important; }
+
+/* Lecture de l'heure */
+.clock-input { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 800; }
+.clock-box { width: 72px; height: 56px; border-radius: 12px; border: 2px solid var(--border); background: #fff; font-size: 30px; font-weight: 800; color: var(--ink); }
+.clock-box--on { border-color: var(--blue); color: var(--blue); }
+.keypad--compact button { height: 52px; }
+.segmented--auto button { font-size: 14px; padding: 0 4px; }
+.cells__note { width: 100%; }
+.question--long { font-size: 36px; gap: 8px; }
+.question--long .answer-slot { min-width: 64px; }

@@ -12,7 +12,7 @@ Spécifications et maquettes : voir les documents partagés dans Claude.
 | --- | --- | --- |
 | 1 | Tables de multiplication, tirelire, plafond hebdomadaire, espace parent, réglages maths, données sur l'appareil | ✅ Livrée |
 | 2 | Compte famille et synchronisation smartphone / ordinateur (Supabase) | ✅ Livrée |
-| 3 | Calcul mental, conversions, heure ; conjugaison, mots invariables, accords ; anglais | À faire |
+| 3 | Calcul mental, conversions, heure ; conjugaison, mots invariables, accords ; anglais | ✅ Livrée |
 
 ## Lancer en local
 
@@ -58,6 +58,22 @@ L'URL du projet et la clé *publishable* sont dans [`src/config.ts`](src/config.
 - La fusion ne perd rien : les gains et retraits de la tirelire de tous les appareils sont gardés,
   chaque calcul garde son historique le plus récent, les réglages les plus récents gagnent.
 
+## Contenu des matières (tout se règle dans l'espace parent)
+
+| Matière | Exercices | Réglages |
+| --- | --- | --- |
+| Maths | Tables, calcul mental, conversions, lire l'heure | Tables 1 à 12 ; types de calcul et nombres jusqu'à 20 / 100 / 1 000 ; unités ; précision de l'heure et chrono propre |
+| Français | Conjugaison, mots invariables (lus à voix haute), accords | Temps (présent, futur, imparfait, passé composé) et verbes ; listes de mots et de paires modifiables |
+| Anglais | Vocabulaire : mot français → mot anglais | 8 thèmes, mots ajoutables ou retirables, majuscules tolérées ou non |
+
+Chaque matière a son chrono (activable, durée réglable) et son compteur de 10 d'affilée ;
+la tirelire et le plafond hebdomadaire sont communs. Calcul mental, conversions et heure sont
+désactivés par défaut : le parent les active dans Réglages → Maths.
+
+La conjugaison est calculée par `src/domain/conjugation.ts` (verbes en -er avec leurs cas
+particuliers, 2e groupe, verbes en -dre, ~35 verbes irréguliers). Pour un verbe inconnu,
+le parent saisit les formes une fois dans les réglages.
+
 ## Organisation du code
 
 ```
@@ -68,6 +84,10 @@ src/
     streak.ts      compteur de 10 d'affilée
     wallet.ts      tirelire et plafond hebdomadaire
     merge.ts       fusion des données entre appareils
+    questions.ts   toutes les questions, quelle que soit la matière
+    conjugation.ts base de conjugaison
+    mathsExtra.ts  calcul mental, conversions, heure
+    content.ts     listes de départ (mots, accords, vocabulaire anglais)
   storage/     stockage sur l'appareil (store.ts) et compte en ligne (remote.ts)
   state/       état global de l'application
   screens/     écrans : profils, accueil, partie, espace parent

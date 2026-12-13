@@ -5,8 +5,8 @@ import { useApp } from './state/AppContext';
 import type { Subject } from './domain/types';
 import { Home } from './screens/Home';
 import { Play } from './screens/Play';
-import { ParentHome, SettingsHome, SettingsMaths } from './screens/Parent';
-import { SettingsAnglais, SettingsFrancais } from './screens/SettingsSubjects';
+import { ParentHome, SettingsHome } from './screens/Parent';
+import { SettingsAnglais, SettingsFrancais, SettingsMathsFull } from './screens/SettingsSubjects';
 import { AccountScreen, NewPasswordScreen, ParentCode, Setup, WhoPlays } from './screens/Profiles';
 
 type Route = 'who' | 'code' | 'home' | 'play' | 'parent' | 'settings' | 'settingsMaths' | 'settingsFrancais' | 'settingsAnglais';
@@ -40,7 +40,7 @@ export default function App() {
     case 'settings':
       return <SettingsHome onBack={() => setRoute('parent')} onMaths={() => setRoute('settingsMaths')} onFrancais={() => setRoute('settingsFrancais')} onAnglais={() => setRoute('settingsAnglais')} />;
     case 'settingsMaths':
-      return <SettingsMaths onBack={() => setRoute('settings')} />;
+      return <SettingsMathsFull onBack={() => setRoute('settings')} />;
     case 'settingsFrancais':
       return <SettingsFrancais onBack={() => setRoute('settings')} />;
     case 'settingsAnglais':

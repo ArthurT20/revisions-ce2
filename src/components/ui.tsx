@@ -105,9 +105,9 @@ export function Stepper({ value, label, onMinus, onPlus }: { value: string; labe
 }
 
 /** Pavé numérique à grosses touches. */
-export function Keypad({ onDigit, onBackspace, onOk, disabled }: { onDigit: (d: string) => void; onBackspace: () => void; onOk: () => void; disabled?: boolean }) {
+export function Keypad({ onDigit, onBackspace, onOk, disabled, compact }: { onDigit: (d: string) => void; onBackspace: () => void; onOk: () => void; disabled?: boolean; compact?: boolean }) {
   return (
-    <div className="keypad">
+    <div className={compact ? 'keypad keypad--compact' : 'keypad'}>
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
         <button type="button" key={d} disabled={disabled} onClick={() => onDigit(d)}>{d}</button>
       ))}

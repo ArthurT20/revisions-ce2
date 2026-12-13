@@ -8,6 +8,8 @@ import { FAST_SECONDS } from '../domain/defaults';
 import { pickNext, updateMastery } from '../domain/mastery';
 import { isCorrectNumber } from '../domain/maths';
 import { buildQuestion, isCorrectText, questionIds } from '../domain/questions';
+import { isCorrectClock } from '../domain/mathsExtra';
+import { ClockFace } from '../components/ClockFace';
 import type { Question } from '../domain/questions';
 import { applyAnswer } from '../domain/streak';
 import type { StreakState } from '../domain/streak';
@@ -50,6 +52,10 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
 
   const [question, setQuestion] = useState<Question | null>(() => nextQuestion(ids, state, null));
   const [input, setInput] = useState('');
+  // Lecture de l'heure : deux cases (heures, minutes) et la case active.
+  const [hours, setHours] = useState('');
+  const [minutes, setMinutes] = useState('');
+  const [clockField, setClockField] = useState<'h' | 'm'>('h');
   const [phase, setPhase] = useState<Phase>({ kind: 'question' });
   const [streak, setStreak] = useState<StreakState>({ count: 0, best: state.records[subject] });
   const [now, setNow] = useState(() => Date.now());
@@ -57,12 +63,15 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
   const answered = useRef(false);
   const textRef = useRef<HTMLInputElement>(null);
 
-  const limitMs = chrono.chronoSeconds * 1000;
+  const limitMs = (question?.timeLimitSeconds ?? chrono.chronoSeconds) * 1000;
   const remainingMs = Math.max(0, limitMs - (now - startedAt.current));
 
   const goNext = useCallback(() => {
     setQuestion((prev) => nextQuestion(ids, stateRef.current, prev?.id ?? null));
     setInput('');
+    setHours('');
+    setMinutes('');
+    setClockField('h');
     setPhase({ kind: 'question' });
     startedAt.current = Date.now();
     setNow(Date.now());
@@ -75,7 +84,14 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
       answered.current = true;
       const at = new Date();
       const ms = Date.now() - startedAt.current;
-      const correct = !timeout && (question.kind === 'number' ? isCorrectNumber(given, question.answers[0]) : isCorrectText(given, question));
+      let correct = false;
+      if (!timeout) {
+        if (question.kind === 'number') correct = isCorrectNumber(given, question.answers[0]);
+        else if (question.kind === 'clock' && question.clock) {
+          const [hh, mm] = given.split(':');
+          correct = isCorrectClock(hh ?? '', mm ?? '', question.clock.h, question.clock.m);
+        } else correct = isCorrectText(given, question);
+      }
       const inTime = !chrono.chronoOn || ms <= limitMs;
       const ok = correct && inTime;
       const fast = ok && ms < FAST_SECONDS[subject] * 1000;
@@ -113,8 +129,8 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
   }, [phase.kind, chrono.chronoOn, question]);
 
   useEffect(() => {
-    if (phase.kind === 'question' && chrono.chronoOn && remainingMs <= 0) submit(input, true);
-  }, [phase.kind, chrono.chronoOn, remainingMs, submit, input]);
+    if (phase.kind === 'question' && chrono.chronoOn && remainingMs <= 0) submit(question?.kind === 'clock' ? `${hours}:${minutes}` : input, true);
+  }, [phase.kind, chrono.chronoOn, remainingMs, submit, input, hours, minutes, question?.kind]);
 
   // Après une erreur : la correction reste affichée, puis question suivante.
   useEffect(() => {
@@ -133,18 +149,40 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
     if (phase.kind === 'question' && question?.kind === 'text') textRef.current?.focus();
   }, [question, phase.kind]);
 
-  // Clavier de l'ordinateur pour les nombres : chiffres, Retour arrière, Entrée.
+  // Saisie de l'heure : les chiffres vont dans la case active ; après 2 chiffres d'heure, on passe aux minutes.
+  const clockDigit = useCallback((d: string) => {
+    if (clockField === 'h') {
+      const next = hours.length < 2 ? hours + d : hours;
+      setHours(next);
+      if (next.length === 2) setClockField('m');
+    } else setMinutes((v) => (v.length < 2 ? v + d : v));
+  }, [clockField, hours]);
+  const clockBackspace = useCallback(() => {
+    if (clockField === 'm' && minutes === '') { setClockField('h'); setHours((v) => v.slice(0, -1)); }
+    else if (clockField === 'm') setMinutes((v) => v.slice(0, -1));
+    else setHours((v) => v.slice(0, -1));
+  }, [clockField, minutes]);
+  const submitClock = useCallback(() => { if (hours !== '') submit(`${hours}:${minutes}`, false); }, [hours, minutes, submit]);
+
+  // Clavier de l'ordinateur pour les nombres et l'heure : chiffres, Retour arrière, Entrée (":" ou Tab pour les minutes).
   useEffect(() => {
-    if (question?.kind !== 'number') return;
+    if (question?.kind !== 'number' && question?.kind !== 'clock') return;
     const onKey = (e: KeyboardEvent) => {
       if (phase.kind !== 'question') return;
+      if (question.kind === 'clock') {
+        if (/^\d$/.test(e.key)) clockDigit(e.key);
+        else if (e.key === 'Backspace') clockBackspace();
+        else if (e.key === ':' || e.key === 'Tab' || e.key === ' ' || e.key === 'h') { e.preventDefault(); setClockField('m'); }
+        else if (e.key === 'Enter') submitClock();
+        return;
+      }
       if (/^\d$/.test(e.key)) setInput((v) => (v.length < MAX_DIGITS ? v + e.key : v));
       else if (e.key === 'Backspace') setInput((v) => v.slice(0, -1));
       else if (e.key === 'Enter' && input !== '') submit(input, false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase.kind, input, submit, question?.kind]);
+  }, [phase.kind, input, submit, question?.kind, clockDigit, clockBackspace, submitClock]);
 
   if (phase.kind === 'won') return <Won phase={phase} cap={general.weeklyCapMinutes} onContinue={goNext} onExit={onExit} />;
   if (phase.kind === 'capped') return <Capped balanceAfter={phase.balanceAfter} cap={general.weeklyCapMinutes} onContinue={goNext} onExit={onExit} />;
@@ -175,9 +213,17 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
         <section className="card card--error center-col" aria-live="assertive">
           <div className="error-title">{phase.timeout ? 'Temps écoulé !' : 'Pas tout à fait…'}</div>
           {question.kind === 'text' && <div className="muted small">{question.label}{question.instruction && !question.speak ? ` · ${question.instruction}` : ''}</div>}
-          {!phase.timeout && phase.given.trim() !== '' && <div className="struck">{phase.given}</div>}
+          {!phase.timeout && phase.given.trim() !== '' && <div className="struck">{question.kind === 'clock' ? phase.given.replace(':', ' h ') : phase.given}</div>}
           {question.kind === 'number' ? (
-            <div className="question">{question.big} = <span className="good">{question.answers[0]}</span></div>
+            <>
+              {question.instruction && <div className="instruction">{question.instruction}</div>}
+              <div className={`${question.numBefore ?? ''}${question.numAfter ?? ''}`.length > 7 ? 'question question--long' : 'question'}>{question.numBefore} <span className="good">{question.answers[0]}</span> {question.numAfter}</div>
+            </>
+          ) : question.kind === 'clock' && question.clock ? (
+            <>
+              <ClockFace h={question.clock.h} m={question.clock.m} size={150} />
+              <div className="solution good">{question.solution}</div>
+            </>
           ) : (
             <div className="solution good">{question.solution}</div>
           )}
@@ -196,13 +242,23 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
             </button>
           )}
           {ttsMissing && <div className="notice">Lecture vocale indisponible sur cet appareil : le mot est <strong>{question.speak}</strong>.</div>}
-          {question.kind === 'number' ? (
-            <div className="question" aria-live="polite">
-              {question.big} = <span className="answer-slot">{input}<span className="caret">|</span></span>
+          {question.kind === 'number' && (
+            <div className={`${question.numBefore ?? ''}${question.numAfter ?? ''}`.length > 7 ? 'question question--long' : 'question'} aria-live="polite">
+              {question.numBefore} <span className="answer-slot">{input}<span className="caret">|</span></span> {question.numAfter}
             </div>
-          ) : (
-            question.big && <div className="big-word">{question.big}</div>
           )}
+          {question.kind === 'clock' && question.clock && (
+            <>
+              <ClockFace h={question.clock.h} m={question.clock.m} size={200} />
+              <div className="clock-input">
+                <button type="button" className={clockField === 'h' ? 'clock-box clock-box--on' : 'clock-box'} aria-label="Heures" onClick={() => setClockField('h')}>{hours}{clockField === 'h' && <span className="caret">|</span>}</button>
+                <span>h</span>
+                <button type="button" className={clockField === 'm' ? 'clock-box clock-box--on' : 'clock-box'} aria-label="Minutes" onClick={() => setClockField('m')}>{minutes}{clockField === 'm' && <span className="caret">|</span>}</button>
+                <span>min</span>
+              </div>
+            </>
+          )}
+          {question.kind === 'text' && question.big && <div className="big-word">{question.big}</div>}
           <div className="muted small">
             {streak.count > 0 ? `${streak.count} d’affilée, encore ${general.streakTarget - streak.count} !` : `${general.streakTarget} d’affilée pour gagner ${formatMinutes(general.minutesPerSeries)}`}
           </div>
@@ -234,6 +290,9 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
       )}
 
       <div className="grow" />
+      {question.kind === 'clock' && (
+        <Keypad compact disabled={isError} onDigit={clockDigit} onBackspace={clockBackspace} onOk={submitClock} />
+      )}
       {question.kind === 'number' && (
         <Keypad
           disabled={isError}

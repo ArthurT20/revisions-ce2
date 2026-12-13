@@ -9,13 +9,15 @@ import type { Forms, Tense } from './conjugation';
 import { THEME_LABELS, VOCABULARY } from './content';
 import type { Theme } from './content';
 import { multiplicationFact, multiplicationIds } from './maths';
+import { clockIds, clockTime, conversionIds, conversionPrompt, formatClock, mentalIds, mentalPrompt } from './mathsExtra';
+import type { NumberPrompt } from './mathsExtra';
 import type { AppState, EnglishWord, Settings, Subject } from './types';
 
 export interface Question {
   id: string;
   subject: Subject;
-  /** Saisie au pavé numérique ou au clavier. */
-  kind: 'number' | 'text';
+  /** Saisie au pavé numérique, au clavier, ou heure (heures + minutes). */
+  kind: 'number' | 'text' | 'clock';
   /** Étiquette affichée en haut de la question, ex. "Français · présent". */
   label: string;
   /** Consigne, ex. "Verbe prendre" ou "Mets au pluriel". */
@@ -27,6 +29,13 @@ export interface Question {
   after?: string;
   /** Texte lu à voix haute (dictée). */
   speak?: string;
+  /** Nombres : texte avant et après la case réponse (ex. "37 +" … "= 100"). */
+  numBefore?: string;
+  numAfter?: string;
+  /** Horloge à aiguilles à lire. */
+  clock?: { h: number; m: number };
+  /** Chrono propre à la question (ex. lecture de l'heure), sinon celui de la matière. */
+  timeLimitSeconds?: number;
   /** Réponses acceptées. */
   answers: string[];
   /** Correction affichée en cas d'erreur, ex. "nous prenons". */
@@ -161,12 +170,22 @@ function englishQuestion(word: EnglishWord, settings: Settings): Question {
   };
 }
 
+function numberQuestion(id: string, label: string, p: NumberPrompt): Question {
+  return {
+    id, subject: 'maths', kind: 'number', label, instruction: p.instruction,
+    numBefore: p.before, numAfter: p.after, answers: [String(p.answer)], solution: p.solution, caseTolerant: true,
+  };
+}
+
 // ---------- Point d'entrée ----------
 
 /** Identifiants de toutes les questions actives pour une matière. */
 export function questionIds(state: AppState, subject: Subject): string[] {
   const s = state.settings;
-  if (subject === 'maths') return multiplicationIds(s.maths.tables);
+  if (subject === 'maths') {
+    const m = s.maths;
+    return [...(m.tablesOn ? multiplicationIds(m.tables) : []), ...mentalIds(m), ...conversionIds(m), ...clockIds(m)];
+  }
   if (subject === 'francais') {
     const f = s.francais;
     const ids = conjugationIds(s);
@@ -187,7 +206,23 @@ export function buildQuestion(id: string, state: AppState, random: () => number 
   switch (type) {
     case 'mul': {
       const f = multiplicationFact(id, random);
-      return { id, subject: 'maths', kind: 'number', label: 'Maths · tables', big: f.prompt, answers: [f.answer], solution: `${f.prompt} = ${f.answer}`, caseTolerant: true };
+      return { id, subject: 'maths', kind: 'number', label: 'Maths · tables', numBefore: `${f.prompt} =`, numAfter: '', answers: [f.answer], solution: `${f.prompt} = ${f.answer}`, caseTolerant: true };
+    }
+    case 'mm': {
+      const p = mentalPrompt(id);
+      return p ? numberQuestion(id, 'Maths · calcul mental', p) : null;
+    }
+    case 'cv': {
+      const p = conversionPrompt(id);
+      return p ? numberQuestion(id, 'Maths · conversions', p) : null;
+    }
+    case 'clk': {
+      const t = clockTime(id);
+      return {
+        id, subject: 'maths', kind: 'clock', label: 'Maths · lire l’heure', instruction: 'Quelle heure est-il\u202f?',
+        clock: t, answers: [formatClock(t.h, t.m)], solution: `Il est ${formatClock(t.h, t.m)}`,
+        caseTolerant: true, timeLimitSeconds: s.maths.clock.seconds,
+      };
     }
     case 'conj':
       return conjugationQuestion(id, s, random);
@@ -214,6 +249,13 @@ export function describeId(id: string): string {
   const parts = id.split(':');
   switch (parts[0]) {
     case 'mul': return `${parts[1]} × ${parts[2]}`;
+    case 'mm': {
+      const p = mentalPrompt(id);
+      if (!p) return id;
+      return p.before ? `${p.before} ? ${p.after}`.trim() : (p.instruction ?? id);
+    }
+    case 'cv': return conversionPrompt(id)?.before.replace(/ =$/, '') ?? id;
+    case 'clk': return formatClock(Number(parts[1]), Number(parts[2]));
     case 'conj': return `${PRONOUN_VARIANTS[Number(parts[3])].join('/')} · ${parts[2]} (${TENSE_LABELS[parts[1] as Tense].toLowerCase()})`;
     case 'inv': return parts.slice(1).join(':');
     case 'pl': return `${parts.slice(1).join(':')} (pluriel)`;

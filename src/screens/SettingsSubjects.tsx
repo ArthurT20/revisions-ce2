@@ -8,9 +8,12 @@ import type { Tense } from '../domain/conjugation';
 import { THEMES, THEME_LABELS, VOCABULARY } from '../domain/content';
 import type { Theme } from '../domain/content';
 import { englishWords, verbForms } from '../domain/questions';
-import type { AnglaisSettings, ChronoSettings, FrancaisSettings, WordPair } from '../domain/types';
+import type { AnglaisSettings, ChronoSettings, FrancaisSettings, MathsSettings, WordPair } from '../domain/types';
+import { ALL_TABLES } from '../domain/maths';
+import { MENTAL_LABELS, MENTAL_TYPES, PRECISIONS, PRECISION_LABELS, UNITS, UNIT_LABELS, clockIds, conversionIds, mentalIds } from '../domain/mathsExtra';
 import { Icons, IconButton, Screen, Stepper, Switch } from '../components/ui';
 
+const BLUE = '#2F5BEA';
 const RED = '#B83232';
 const GREEN = '#1E7A55';
 
@@ -311,6 +314,69 @@ export function SettingsAnglais({ onBack }: { onBack: () => void }) {
         </div>
       </section>
       <p className="muted small">« a cat » et « the cat » sont acceptés pour « cat ».</p>
+    </Screen>
+  );
+}
+
+function Segmented<T extends string | number>({ options, value, onChange, label }: { options: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="segmented segmented--auto" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map(([v, text]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+export function SettingsMathsFull({ onBack }: { onBack: () => void }) {
+  const { state, update } = useApp();
+  const m = state.settings.maths;
+  const set = (patch: Partial<MathsSettings>) => update((s) => ({ ...s, settings: { ...s.settings, maths: { ...s.settings.maths, ...patch } } }));
+  const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? (list.length > 1 ? list.filter((x) => x !== v) : list) : [...list, v]);
+
+  return (
+    <Screen>
+      <SubjectHeader title="Réglages Maths" color={BLUE} onBack={onBack} />
+      <ChronoCard value={m} label="en maths" onChange={(v) => set({ chronoOn: v.chronoOn, chronoSeconds: v.chronoSeconds })} />
+
+      <Exercise title="Tables de multiplication" detail={`${m.tables.length} tables · ${m.tables.length * 10} calculs`} on={m.tablesOn} onToggle={(tablesOn) => set({ tablesOn })}>
+        <div className="chips chips--tables">
+          {ALL_TABLES.map((t) => (
+            <Chip key={t} on={m.tables.includes(t)} onClick={() => set({ tables: toggleIn(m.tables, t).sort((a, b) => a - b) })}>{t}</Chip>
+          ))}
+        </div>
+      </Exercise>
+
+      <Exercise title="Calcul mental" detail={`${m.mental.types.length} types · ${mentalIds({ ...m, mental: { ...m.mental, on: true } }).length} calculs`} on={m.mental.on} onToggle={(on) => set({ mental: { ...m.mental, on } })}>
+        <span className="muted small"><strong>Types</strong></span>
+        <div className="chips">
+          {MENTAL_TYPES.map((t) => (
+            <Chip key={t} on={m.mental.types.includes(t)} onClick={() => set({ mental: { ...m.mental, types: MENTAL_TYPES.filter((x) => (x === t ? !m.mental.types.includes(t) || m.mental.types.length === 1 : m.mental.types.includes(x))) } })}>{MENTAL_LABELS[t]}</Chip>
+          ))}
+        </div>
+        <span className="muted small"><strong>Nombres jusqu’à</strong></span>
+        <Segmented label="Nombres jusqu’à" value={m.mental.max} options={[[20, '20'], [100, '100'], [1000, '1 000']]} onChange={(max) => set({ mental: { ...m.mental, max } })} />
+      </Exercise>
+
+      <Exercise title="Conversions" detail={`${m.conversions.units.length} unités · ${conversionIds({ ...m, conversions: { ...m.conversions, on: true } }).length} calculs`} on={m.conversions.on} onToggle={(on) => set({ conversions: { ...m.conversions, on } })}>
+        <div className="chips">
+          {UNITS.map((u) => (
+            <Chip key={u} on={m.conversions.units.includes(u)} onClick={() => set({ conversions: { ...m.conversions, units: UNITS.filter((x) => (x === u ? !m.conversions.units.includes(u) || m.conversions.units.length === 1 : m.conversions.units.includes(x))) } })}>{UNIT_LABELS[u]}</Chip>
+          ))}
+        </div>
+      </Exercise>
+
+      <Exercise title="Lire l’heure" detail={`Horloge à aiguilles · ${clockIds({ ...m, clock: { ...m.clock, on: true } }).length} heures`} on={m.clock.on} onToggle={(on) => set({ clock: { ...m.clock, on } })}>
+        <span className="muted small"><strong>Précision</strong></span>
+        <Segmented label="Précision" value={m.clock.precision} options={PRECISIONS.map((p) => [p, PRECISION_LABELS[p]] as [typeof p, string])} onChange={(precision) => set({ clock: { ...m.clock, precision } })} />
+        <div className="row">
+          <span className="muted">Chrono pour l’heure</span>
+          <Stepper value={`${m.clock.seconds} s`} label="de temps pour l’heure"
+            onMinus={() => set({ clock: { ...m.clock, seconds: Math.max(3, m.clock.seconds - 1) } })}
+            onPlus={() => set({ clock: { ...m.clock, seconds: Math.min(120, m.clock.seconds + 1) } })} />
+        </div>
+      </Exercise>
+      <p className="muted small">Dans une partie de maths, les exercices actifs sont mélangés. Une table ou un exercice désactivé garde sa progression.</p>
     </Screen>
   );
 }

@@ -9,7 +9,16 @@ export function defaultState(): AppState {
       childName: '',
       parentCode: '',
       general: { minutesPerSeries: 5, weeklyCapMinutes: 90, streakTarget: 10 },
-      maths: { chronoOn: true, chronoSeconds: 5, tables: [2, 3, 4, 5, 6] },
+      maths: {
+        chronoOn: true,
+        chronoSeconds: 5,
+        tablesOn: true,
+        tables: [2, 3, 4, 5, 6],
+        // Nouveaux exercices désactivés par défaut : le parent les active quand il le souhaite.
+        mental: { on: false, types: ['c100', 'doubles', 'moities'], max: 100 },
+        conversions: { on: false, units: ['m-cm', 'h-min'] },
+        clock: { on: false, precision: 'quarts', seconds: 10 },
+      },
       francais: {
         chronoOn: true,
         chronoSeconds: 15,

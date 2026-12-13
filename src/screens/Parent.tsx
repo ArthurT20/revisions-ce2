@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import type { SyncStatus } from '../state/AppContext';
 import { formatMinutes } from '../domain/dates';
-import { ALL_TABLES, MULTIPLIERS, multiplicationId } from '../domain/maths';
+import { MULTIPLIERS, multiplicationId } from '../domain/maths';
 import { PRONOUN_VARIANTS, TENSE_LABELS } from '../domain/conjugation';
 import { THEME_LABELS } from '../domain/content';
 import type { Theme } from '../domain/content';
@@ -14,7 +14,7 @@ import type { Subject } from '../domain/types';
 import type { AppState, Level } from '../domain/types';
 import { adjustEntry, balance, earnedThisWeek, spendEntry } from '../domain/wallet';
 import { resetState } from '../domain/reset';
-import { Icons, IconButton, Screen, Stepper, Switch } from '../components/ui';
+import { Icons, IconButton, Screen, Stepper } from '../components/ui';
 import { PasswordForm } from '../components/PasswordForm';
 
 const LEVEL_COLORS: Record<Level, string> = {
@@ -217,9 +217,13 @@ export function ParentHome({ onSettings, onSwitchProfile }: { onSettings: () => 
 }
 
 function Cells({ ids, mastery }: { ids: string[]; mastery: AppState['mastery'] }) {
+  // Pour les longues listes (calcul mental…), on n'affiche que les questions déjà posées.
+  const big = ids.length > 60;
+  const shown = big ? ids.filter((id) => mastery[id]) : ids;
   return (
     <div className="cells">
-      {ids.map((id) => {
+      {big && <span className="muted small cells__note">{shown.length} déjà vus sur {ids.length}</span>}
+      {shown.map((id) => {
         const level = mastery[id]?.level ?? 'new';
         return <span key={id} className="cell cell--sm" style={{ background: LEVEL_COLORS[level] }} title={`${describeId(id)} : ${LEVEL_LABELS[level]}`} />;
       })}
@@ -260,13 +264,14 @@ function Progress() {
         </div>
         <div className="muted small">{counts.mastered} maîtrisés · {counts.learning} en cours · {counts.weak} à retravailler · {counts.new} jamais vus</div>
 
-        {tab === 'maths' && (
+ {tab === 'maths' && state.settings.maths.tablesOn && (
           <>
+            <span className="small"><strong>Tables</strong></span>
             <div className="grid-head" style={{ gridTemplateColumns: '34px repeat(10, minmax(0, 1fr))' }}>
               <span />
               {MULTIPLIERS.map((m) => <span key={m}>{m}</span>)}
             </div>
-            {tables.map((t) => (
+            {state.settings.maths.tablesOn && tables.map((t) => (
               <div key={t} className="grid-row" style={{ gridTemplateColumns: '34px repeat(10, minmax(0, 1fr))' }}>
                 <span className="grid-row__label">×{t}</span>
                 {MULTIPLIERS.map((m) => {
@@ -277,6 +282,13 @@ function Progress() {
             ))}
           </>
         )}
+
+        {tab === 'maths' && ([['mm:', 'Calcul mental'], ['cv:', 'Conversions'], ['clk:', 'Lire l’heure']] as const).map(([prefix, label]) => {
+          const list = ids.filter((i) => i.startsWith(prefix));
+          return list.length > 0 && (
+            <div key={prefix} className="stack-xs"><span className="small"><strong>{label}</strong></span><Cells ids={list} mastery={state.mastery} /></div>
+          );
+        })}
 
         {tab === 'francais' && (
           <>
@@ -374,7 +386,7 @@ export function SettingsHome({ onBack, onMaths, onFrancais, onAnglais }: { onBac
         <h2 className="label">Par matière</h2>
         <button type="button" className="list-row" onClick={onMaths}>
           <i className="dot" style={{ background: '#2F5BEA' }} />
-          <span className="list-row__text"><strong>Maths</strong><span className="muted small">{m.chronoOn ? `Chrono ${m.chronoSeconds} s` : 'Sans chrono'} · {m.tables.length} tables</span></span>
+          <span className="list-row__text"><strong>Maths</strong><span className="muted small">{m.chronoOn ? `Chrono ${m.chronoSeconds} s` : 'Sans chrono'} · {[m.tablesOn, m.mental.on, m.conversions.on, m.clock.on].filter(Boolean).length} exercices actifs</span></span>
           {Icons.chevron}
         </button>
         <button type="button" className="list-row" onClick={onFrancais}>
@@ -431,54 +443,6 @@ export function SettingsHome({ onBack, onMaths, onFrancais, onAnglais }: { onBac
       <AccountSection />
       <ResetSection />
       <p className="muted small">Les changements s’appliquent dès la prochaine partie, sur tous les appareils connectés au compte. Une table désactivée garde sa progression.</p>
-    </Screen>
-  );
-}
-
-export function SettingsMaths({ onBack }: { onBack: () => void }) {
-  const { state, update } = useApp();
-  const m = state.settings.maths;
-  const setMaths = (patch: Partial<typeof m>) =>
-    update((s) => ({ ...s, settings: { ...s.settings, maths: { ...s.settings.maths, ...patch } } }));
-  const toggleTable = (t: number) => {
-    const on = m.tables.includes(t);
-    if (on && m.tables.length === 1) return; // au moins une table active
-    setMaths({ tables: on ? m.tables.filter((x) => x !== t) : [...m.tables, t].sort((a, b) => a - b) });
-  };
-
-  return (
-    <Screen>
-      <div className="row row--start">
-        <IconButton label="Retour" onClick={onBack}>{Icons.back}</IconButton>
-        <i className="dot dot--lg" style={{ background: '#2F5BEA' }} />
-        <h1 className="title">Réglages Maths</h1>
-      </div>
-
-      <section className="card stack-sm">
-        <div className="row">
-          <span className="list-row__text"><strong>Chrono</strong><span className="muted small">Temps par question</span></span>
-          <Switch on={m.chronoOn} label="Chrono en maths" onChange={(v) => setMaths({ chronoOn: v })} />
-        </div>
-        {m.chronoOn && (
-          <div className="row">
-            <span className="muted">Durée</span>
-            <Stepper value={`${m.chronoSeconds} s`} label="de temps en maths"
-              onMinus={() => setMaths({ chronoSeconds: Math.max(2, m.chronoSeconds - 1) })}
-              onPlus={() => setMaths({ chronoSeconds: Math.min(60, m.chronoSeconds + 1) })} />
-          </div>
-        )}
-        {!m.chronoOn && <p className="muted small">Sans chrono, les séries rapportent toujours des minutes.</p>}
-      </section>
-
-      <section className="card stack-sm">
-        <span className="list-row__text"><strong>Tables de multiplication</strong><span className="muted small">{m.tables.length} tables · {m.tables.length * 10} calculs</span></span>
-        <div className="chips chips--tables">
-          {ALL_TABLES.map((t) => (
-            <button type="button" key={t} className={m.tables.includes(t) ? 'chip chip--on' : 'chip'} aria-pressed={m.tables.includes(t)} onClick={() => toggleTable(t)}>{t}</button>
-          ))}
-        </div>
-      </section>
-      <p className="muted small">Calcul mental, conversions et lecture de l’heure arrivent à l’étape 3.</p>
     </Screen>
   );
 }

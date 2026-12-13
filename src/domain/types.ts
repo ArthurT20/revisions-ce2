@@ -43,11 +43,21 @@ export interface LedgerEntry {
   subject?: Subject;
 }
 
+export type MentalType = 'c10' | 'c100' | 'doubles' | 'moities' | 'add' | 'sub';
+export type ConversionUnit = 'm-cm' | 'km-m' | 'kg-g' | 'h-min';
+export type ClockPrecision = 'pile' | 'demi' | 'quarts' | '5min' | 'minute';
+
 export interface MathsSettings {
   chronoOn: boolean;
   chronoSeconds: number;
+  /** Tables de multiplication. */
+  tablesOn: boolean;
   /** Tables actives, de 1 à 12. */
   tables: number[];
+  mental: { on: boolean; types: MentalType[]; max: 20 | 100 | 1000 };
+  conversions: { on: boolean; units: ConversionUnit[] };
+  /** Lecture de l'heure : précision et chrono propre (plus long). */
+  clock: { on: boolean; precision: ClockPrecision; seconds: number };
 }
 
 export interface ChronoSettings {
