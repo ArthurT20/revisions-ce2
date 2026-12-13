@@ -16,7 +16,7 @@ import type { StreakState } from '../domain/streak';
 import type { AppState, Subject } from '../domain/types';
 import { balance, earnEntry, earnedThisWeek, minutesToGrant } from '../domain/wallet';
 import { Icons, IconButton, Keypad, Screen, Star, Stars, TimerRing } from '../components/ui';
-import { canSpeak, hasFrenchVoice, speak } from '../components/speech';
+import { canSpeak, hasFrenchVoice, isAppleTouch, speak } from '../components/speech';
 
 type Phase =
   | { kind: 'question' }
@@ -271,6 +271,9 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
             peek
               ? <div className="big-word">{question.speak}</div>
               : <button type="button" className="link-btn" onClick={() => setPeek(true)}>Je n’entends rien : afficher le mot 2 secondes</button>
+          )}
+          {question.speak && !ttsMissing && isAppleTouch() && (
+            <div className="muted small">Pas de son&#8239;? Désactive le mode silencieux (bouton sur le côté du téléphone).</div>
           )}
           {question.speak && !ttsMissing && noVoice && <div className="notice small">Aucune voix française trouvée sur cet appareil. Vérifiez le volume, ou utilisez « afficher le mot ».</div>}
           {ttsMissing && <div className="notice">Lecture vocale indisponible sur cet appareil : le mot est <strong>{question.speak}</strong>.</div>}
