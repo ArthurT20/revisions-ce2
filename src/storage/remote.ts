@@ -31,6 +31,7 @@ export function friendlyError(e: unknown): string {
   if (/password/i.test(msg) && /(6|characters|short|weak)/i.test(msg)) return 'Mot de passe trop court ou trop simple (au moins 8 caractères).';
   if (/fetch|network|failed to fetch/i.test(msg)) return 'Pas de connexion internet.';
   if (/rate limit/i.test(msg)) return 'Trop d’essais, réessayez dans quelques minutes.';
+  if (/permission denied|42501/i.test(msg)) return 'La base refuse l’accès : vérifiez que le script supabase/schema.sql a bien été exécuté en entier.';
   return msg;
 }
 

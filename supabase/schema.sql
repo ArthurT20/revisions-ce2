@@ -11,6 +11,10 @@ create table if not exists public.family_state (
   updated_at timestamptz not null default now()
 );
 
+-- Les projets Supabase récents n'exposent plus les nouvelles tables à l'application :
+-- on autorise explicitement les comptes connectés (et eux seuls, pas les visiteurs).
+grant select, insert, update on table public.family_state to authenticated;
+
 -- Sécurité : chaque compte ne peut lire et écrire que sa propre ligne.
 alter table public.family_state enable row level security;
 
