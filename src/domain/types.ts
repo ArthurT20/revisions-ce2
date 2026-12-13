@@ -67,6 +67,8 @@ export interface Settings {
 export interface AppState {
   version: 1;
   settings: Settings;
+  /** Date (ISO) de la dernière modification des réglages, pour la synchronisation. */
+  settingsUpdatedAt: string;
   /** Maîtrise par identifiant de fait. */
   mastery: Record<string, Mastery>;
   ledger: LedgerEntry[];

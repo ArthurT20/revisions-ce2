@@ -1,8 +1,9 @@
 // Espace parent : tirelire (retrait des minutes utilisées), semaine, progression,
 // et réglages (général + maths). Français et anglais arrivent à l'étape 3.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext';
+import type { SyncStatus } from '../state/AppContext';
 import { formatMinutes } from '../domain/dates';
 import { ALL_TABLES, MULTIPLIERS, multiplicationId } from '../domain/maths';
 import type { AppState, Level } from '../domain/types';
@@ -21,6 +22,73 @@ const LEVEL_LABELS: Record<Level, string> = {
   weak: 'À retravailler',
   new: 'Jamais vu',
 };
+
+
+function syncLabel(status: SyncStatus, lastSyncedAt: number | null, now: number): string {
+  switch (status) {
+    case 'syncing': return 'Synchronisation…';
+    case 'offline': return 'Hors ligne : synchro au retour du réseau';
+    case 'error': return 'Synchro impossible pour l’instant';
+    case 'local-only': return 'Sans compte : données sur cet appareil uniquement';
+    case 'signed-out': return 'Non connecté';
+    case 'synced': {
+      if (!lastSyncedAt) return 'Synchronisé';
+      const min = Math.floor((now - lastSyncedAt) / 60000);
+      return min < 1 ? 'Synchronisé à l’instant' : `Synchronisé il y a ${min} min`;
+    }
+  }
+}
+
+const SYNC_COLORS: Record<SyncStatus, string> = {
+  synced: '#2E9E6E', syncing: '#F2C94C', offline: '#8A93A6', error: '#D64545', 'local-only': '#8A93A6', 'signed-out': '#8A93A6',
+};
+
+function useNow(intervalMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
+
+export function SyncBadge() {
+  const { sync } = useApp();
+  const now = useNow(30000);
+  return (
+    <div className="muted small" role="status">
+      <i className="sync-dot" style={{ background: SYNC_COLORS[sync.status] }} />
+      {syncLabel(sync.status, sync.lastSyncedAt, now)}
+    </div>
+  );
+}
+
+function AccountSection() {
+  const { account, sync, syncNow, signOut } = useApp();
+  return (
+    <section className="card stack-xs">
+      <h2 className="label">Compte famille</h2>
+      {account ? (
+        <>
+          <div className="list-row">
+            <span className="list-row__text"><strong>{account.email}</strong><SyncBadge /></span>
+          </div>
+          {sync.error && <p className="error-text">{sync.error}</p>}
+          <div className="row row--gap">
+            <button type="button" className="btn btn--small" onClick={() => void syncNow()}>Synchroniser</button>
+            <button type="button" className="btn btn--small" onClick={() => void signOut()}>Se déconnecter</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <SyncBadge />
+          <p className="muted small">Pour partager la progression entre plusieurs appareils, connectez un compte famille.</p>
+          <button type="button" className="btn btn--small" onClick={() => { try { localStorage.removeItem('revisions-ce2:local-only'); } catch { /* rien */ } window.location.reload(); }}>Connecter un compte famille</button>
+        </>
+      )}
+    </section>
+  );
+}
 
 export function ParentHome({ onSettings, onSwitchProfile }: { onSettings: () => void; onSwitchProfile: () => void }) {
   const { state, update } = useApp();
@@ -57,6 +125,8 @@ export function ParentHome({ onSettings, onSwitchProfile }: { onSettings: () => 
           </IconButton>
         </div>
       </div>
+
+      <SyncBadge />
 
       <section className="card card--dashed stack-sm">
         <div className="row">
@@ -200,7 +270,8 @@ export function SettingsHome({ onBack, onMaths }: { onBack: () => void; onMaths:
           </div>
         </div>
       </section>
-      <p className="muted small">Les changements s’appliquent dès la prochaine partie. Une table désactivée garde sa progression.</p>
+      <AccountSection />
+      <p className="muted small">Les changements s’appliquent dès la prochaine partie, sur tous les appareils connectés au compte. Une table désactivée garde sa progression.</p>
     </Screen>
   );
 }

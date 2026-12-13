@@ -3,6 +3,70 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import { Icons, IconButton, Keypad, Screen } from '../components/ui';
+import { friendlyError } from '../storage/remote';
+
+/** Connexion du compte famille, une seule fois par appareil. */
+export function AccountScreen() {
+  const { signIn, signUp, useLocalOnly } = useApp();
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const valid = /\S+@\S+\.\S+/.test(email) && password.length >= 8;
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    setInfo(null);
+    try {
+      if (mode === 'signin') {
+        await signIn(email, password);
+      } else {
+        const res = await signUp(email, password);
+        if (res.status === 'confirm-email') {
+          setInfo(`Un e-mail de confirmation a été envoyé à ${email}. Cliquez sur le lien, puis revenez vous connecter ici.`);
+          setMode('signin');
+        }
+      }
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen lined>
+      <h1 className="title">Compte famille</h1>
+      <p className="muted">
+        Le compte garde la progression et la tirelire, et les partage entre le téléphone et l’ordinateur.
+        À faire une seule fois par appareil, par un parent.
+      </p>
+      <div className="segmented" role="tablist">
+        <button type="button" role="tab" aria-selected={mode === 'signin'} className={mode === 'signin' ? 'on' : ''} onClick={() => setMode('signin')}>Se connecter</button>
+        <button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'on' : ''} onClick={() => setMode('signup')}>Créer le compte</button>
+      </div>
+      <form className="card form" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void submit(); }}>
+        <label>
+          E-mail du parent
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" />
+        </label>
+        <label>
+          Mot de passe (8 caractères minimum)
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} />
+        </label>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        {info && <p className="info-text" role="status">{info}</p>}
+        <button type="submit" className="btn btn--primary" disabled={!valid || busy}>
+          {busy ? 'Un instant…' : mode === 'signin' ? 'Se connecter' : 'Créer le compte famille'}
+        </button>
+      </form>
+      <button type="button" className="link-btn" onClick={useLocalOnly}>Utiliser sans compte sur cet appareil</button>
+    </Screen>
+  );
+}
 
 export function Setup({ onDone }: { onDone: () => void }) {
   const { update } = useApp();

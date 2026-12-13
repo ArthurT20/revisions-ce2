@@ -11,7 +11,7 @@ Spécifications et maquettes : voir les documents partagés dans Claude.
 | Étape | Contenu | État |
 | --- | --- | --- |
 | 1 | Tables de multiplication, tirelire, plafond hebdomadaire, espace parent, réglages maths, données sur l'appareil | ✅ Livrée |
-| 2 | Compte famille et synchronisation smartphone / ordinateur (Supabase) | À faire |
+| 2 | Compte famille et synchronisation smartphone / ordinateur (Supabase) | ✅ Livrée |
 | 3 | Calcul mental, conversions, heure ; conjugaison, mots invariables, accords ; anglais | À faire |
 
 ## Lancer en local
@@ -35,7 +35,28 @@ L'application est un site statique installable (PWA). Le plus simple :
 2. Importer ce dépôt. Réglages : commande `npm run build`, dossier `dist`.
 3. Ouvrir l'adresse obtenue sur le téléphone, puis « Ajouter à l'écran d'accueil ».
 
-> À l'étape 1, les données restent sur l'appareil où l'on joue. La synchronisation arrive à l'étape 2.
+
+## Base de données (Supabase), à faire une fois
+
+1. Supabase → **SQL Editor** → **New query** : coller le contenu de [`supabase/schema.sql`](supabase/schema.sql), puis **Run**.
+2. Supabase → **Authentication → URL Configuration** : mettre `https://revisions-ce2.vercel.app` dans **Site URL**
+   (c'est l'adresse vers laquelle renvoie le lien de confirmation reçu par e-mail).
+3. Dans l'application : **Créer le compte** avec l'e-mail du parent, confirmer l'e-mail, puis se connecter
+   sur chaque appareil.
+
+Pour éviter que des inconnus créent des comptes sur votre projet, vous pouvez ensuite désactiver
+les inscriptions : Authentication → Sign In / Providers → décocher *Allow new users to sign up*.
+
+L'URL du projet et la clé *publishable* sont dans [`src/config.ts`](src/config.ts). Cette clé est faite pour
+être publique : chaque compte ne peut lire et écrire que ses propres données (règles dans `schema.sql`).
+
+### Comment fonctionne la synchronisation
+
+- Les données sont d'abord enregistrées sur l'appareil : l'application marche hors ligne.
+- Au démarrage, au retour sur l'application, au retour du réseau et 1,5 s après chaque changement,
+  l'application lit la version en ligne, la fusionne avec celle de l'appareil, puis envoie le résultat.
+- La fusion ne perd rien : les gains et retraits de la tirelire de tous les appareils sont gardés,
+  chaque calcul garde son historique le plus récent, les réglages les plus récents gagnent.
 
 ## Organisation du code
 
@@ -46,7 +67,8 @@ src/
     mastery.ts     niveaux de maîtrise et tirage adaptatif
     streak.ts      compteur de 10 d'affilée
     wallet.ts      tirelire et plafond hebdomadaire
-  storage/     stockage (localStorage, puis Supabase)
+    merge.ts       fusion des données entre appareils
+  storage/     stockage sur l'appareil (store.ts) et compte en ligne (remote.ts)
   state/       état global de l'application
   screens/     écrans : profils, accueil, partie, espace parent
   components/  boutons, pavé numérique, chrono, étoiles

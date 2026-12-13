@@ -5,15 +5,19 @@ import { useApp } from './state/AppContext';
 import { Home } from './screens/Home';
 import { Play } from './screens/Play';
 import { ParentHome, SettingsHome, SettingsMaths } from './screens/Parent';
-import { ParentCode, Setup, WhoPlays } from './screens/Profiles';
+import { AccountScreen, ParentCode, Setup, WhoPlays } from './screens/Profiles';
 
 type Route = 'who' | 'code' | 'home' | 'play' | 'parent' | 'settings' | 'settingsMaths';
 
 export default function App() {
-  const { state } = useApp();
+  const { state, checkingAccount, sync } = useApp();
   const [route, setRoute] = useState<Route>('who');
   const configured = state.settings.childName !== '' && state.settings.parentCode !== '';
 
+  if (checkingAccount) return <main className="screen" aria-busy="true" />;
+  if (sync.status === 'signed-out') return <AccountScreen />;
+  // Premier passage après connexion : on attend la version en ligne avant de proposer la configuration.
+  if (!configured && sync.status === 'syncing') return <main className="screen" aria-busy="true"><p className="muted">Récupération des données…</p></main>;
   if (!configured) return <Setup onDone={() => setRoute('who')} />;
 
   switch (route) {

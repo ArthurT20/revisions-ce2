@@ -10,6 +10,7 @@ export function defaultState(): AppState {
       general: { minutesPerSeries: 5, weeklyCapMinutes: 90, streakTarget: 10 },
       maths: { chronoOn: true, chronoSeconds: 5, tables: [2, 3, 4, 5, 6] },
     },
+    settingsUpdatedAt: '',
     mastery: {},
     ledger: [],
     records: { maths: 0, francais: 0, anglais: 0 },
