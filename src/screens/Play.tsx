@@ -66,8 +66,20 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
   const limitMs = (question?.timeLimitSeconds ?? chrono.chronoSeconds) * 1000;
   const remainingMs = Math.max(0, limitMs - (now - startedAt.current));
 
-  const goNext = useCallback(() => {
-    setQuestion((prev) => nextQuestion(ids, stateRef.current, prev?.id ?? null));
+  // Dernière question lue à voix haute (pour ne pas relire, ni annuler une lecture lancée par un appui).
+  const spokenFor = useRef<string | null>(null);
+  const questionRef = useRef(question);
+  questionRef.current = question;
+
+  /** Question suivante. fromTap : appelé pendant un appui, la dictée peut alors être lue tout de suite (iPhone). */
+  const goNext = useCallback((fromTap = false) => {
+    const q = nextQuestion(ids, stateRef.current, questionRef.current?.id ?? null);
+    setQuestion(q);
+    spokenFor.current = null;
+    if (fromTap && q?.speak) {
+      speak(q.speak, { fromTap: true });
+      spokenFor.current = q.id + ':' + Date.now();
+    }
     setInput('');
     setHours('');
     setMinutes('');
@@ -115,7 +127,7 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
       stateRef.current = nextState;
       update(() => nextState);
 
-      if (next.kind === 'question') goNext();
+      if (next.kind === 'question') goNext(true);
       else setPhase(next);
     },
     [question, chrono.chronoOn, limitMs, subject, streak, general.streakTarget, update, goNext],
@@ -135,7 +147,7 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
   // Après une erreur : la correction reste affichée, puis question suivante.
   useEffect(() => {
     if (phase.kind !== 'error') return;
-    const t = setTimeout(goNext, ERROR_DELAY_MS);
+    const t = setTimeout(() => goNext(false), ERROR_DELAY_MS);
     return () => clearTimeout(t);
   }, [phase.kind, goNext]);
 
@@ -146,7 +158,8 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
     setPeek(false);
     if (phase.kind !== 'question' || !question?.speak) return;
     const word = question.speak;
-    const t = setTimeout(() => speak(word), 150);
+    // Déjà lue pendant l'appui sur « Valider » : on ne la relance pas.
+    const t = setTimeout(() => { if (!spokenFor.current) { speak(word); spokenFor.current = 'auto'; } }, 150);
     const check = setTimeout(() => setNoVoice(!hasFrenchVoice()), 800);
     return () => { clearTimeout(t); clearTimeout(check); };
   }, [question, phase.kind]);
@@ -197,8 +210,8 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
     return () => window.removeEventListener('keydown', onKey);
   }, [phase.kind, input, submit, question?.kind, clockDigit, clockBackspace, submitClock]);
 
-  if (phase.kind === 'won') return <Won phase={phase} cap={general.weeklyCapMinutes} onContinue={goNext} onExit={onExit} />;
-  if (phase.kind === 'capped') return <Capped balanceAfter={phase.balanceAfter} cap={general.weeklyCapMinutes} onContinue={goNext} onExit={onExit} />;
+  if (phase.kind === 'won') return <Won phase={phase} cap={general.weeklyCapMinutes} onContinue={() => goNext(true)} onExit={onExit} />;
+  if (phase.kind === 'capped') return <Capped balanceAfter={phase.balanceAfter} cap={general.weeklyCapMinutes} onContinue={() => goNext(true)} onExit={onExit} />;
 
   if (!question) {
     return (
@@ -250,7 +263,7 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
           </div>
           {question.instruction && <div className="instruction">{question.instruction}</div>}
           {question.speak && (
-            <button type="button" className="speak-btn" aria-label="Écouter le mot" onClick={() => speak(question.speak!)}>
+            <button type="button" className="speak-btn" aria-label="Écouter le mot" onClick={() => speak(question.speak!, { fromTap: true })}>
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
             </button>
           )}
