@@ -36,3 +36,14 @@ create policy "modifier ses données" on public.family_state
 
 -- Aucune politique de suppression : l'application ne supprime jamais les données.
 -- Aucun accès pour les visiteurs non connectés (rôle anon).
+
+-- Maintien en éveil : Supabase met en pause les projets gratuits sans activité pendant 7 jours.
+-- Une tâche GitHub (.github/workflows/keep-alive.yml) appelle cette fonction tous les 3 jours.
+-- Elle renvoie seulement l'heure du serveur : aucune donnée n'est exposée.
+create or replace function public.ping()
+returns timestamptz
+language sql
+stable
+as $$ select now() $$;
+
+grant execute on function public.ping() to anon, authenticated;

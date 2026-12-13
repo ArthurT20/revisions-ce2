@@ -50,6 +50,13 @@ les inscriptions : Authentication → Sign In / Providers → décocher *Allow n
 L'URL du projet et la clé *publishable* sont dans [`src/config.ts`](src/config.ts). Cette clé est faite pour
 être publique : chaque compte ne peut lire et écrire que ses propres données (règles dans `schema.sql`).
 
+### Éviter la mise en pause du projet gratuit
+
+Supabase met en pause un projet gratuit sans activité pendant 7 jours. La tâche GitHub
+[`keep-alive.yml`](.github/workflows/keep-alive.yml) appelle la fonction `ping()` de la base tous les 3 jours.
+GitHub désactive les tâches planifiées d'un dépôt public sans aucune activité pendant 60 jours :
+il envoie alors un e-mail, et il suffit de la réactiver dans l'onglet **Actions**.
+
 ### Comment fonctionne la synchronisation
 
 - Les données sont d'abord enregistrées sur l'appareil : l'application marche hors ligne.
