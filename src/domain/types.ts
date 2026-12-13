@@ -1,0 +1,75 @@
+// Types partagés par toute l'application.
+// Les données sont stockées sous forme d'un seul objet AppState (voir storage/),
+// ce qui permettra de le synchroniser avec Supabase à l'étape 2.
+
+export type Subject = 'maths' | 'francais' | 'anglais';
+
+/** Niveau de maîtrise d'un fait (ex. 6 × 8). */
+export type Level = 'new' | 'weak' | 'learning' | 'mastered';
+
+/** Une question à poser, générée à partir du programme actif. */
+export interface Fact {
+  /** Identifiant stable, ex. "mul:6:8" (table 6, multiplicateur 8). */
+  id: string;
+  subject: Subject;
+  /** Texte affiché, ex. "6 × 8" ou "8 × 6" (sens tiré au hasard). */
+  prompt: string;
+  /** Réponse attendue. */
+  answer: string;
+}
+
+/** Historique d'un fait pour le tirage adaptatif. */
+export interface Mastery {
+  level: Level;
+  /** Bonnes réponses d'affilée sur ce fait. */
+  correctInARow: number;
+  /** Nombre de réponses justes et rapides (sous le seuil "maîtrisé"). */
+  fastCount: number;
+  /** Jours (AAAA-MM-JJ) où le fait a été répondu juste et vite. */
+  fastDays: string[];
+  errors: number;
+  seen: number;
+  lastSeen: string | null;
+}
+
+export type LedgerType = 'earn' | 'spend' | 'adjust';
+
+/** Une ligne de la tirelire : gain, dépense ou ajustement par le parent. */
+export interface LedgerEntry {
+  id: string;
+  at: string; // ISO date-heure
+  type: LedgerType;
+  minutes: number; // positif pour un gain, négatif pour une dépense
+  subject?: Subject;
+}
+
+export interface MathsSettings {
+  chronoOn: boolean;
+  chronoSeconds: number;
+  /** Tables actives, de 1 à 12. */
+  tables: number[];
+}
+
+export interface GeneralSettings {
+  minutesPerSeries: number;
+  weeklyCapMinutes: number;
+  /** Nombre de bonnes réponses d'affilée pour gagner (fixé à 10). */
+  streakTarget: number;
+}
+
+export interface Settings {
+  childName: string;
+  parentCode: string;
+  general: GeneralSettings;
+  maths: MathsSettings;
+}
+
+export interface AppState {
+  version: 1;
+  settings: Settings;
+  /** Maîtrise par identifiant de fait. */
+  mastery: Record<string, Mastery>;
+  ledger: LedgerEntry[];
+  /** Meilleure série par matière. */
+  records: Record<Subject, number>;
+}
