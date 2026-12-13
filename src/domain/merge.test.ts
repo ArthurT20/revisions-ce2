@@ -76,3 +76,17 @@ describe('remise à zéro', () => {
     expect(balance(mergeStates(base, r).ledger)).toBe(0);
   });
 });
+
+describe('mise à niveau des anciennes données', () => {
+  it('ajoute les réglages de français et d’anglais à un état de l’étape 1', async () => {
+    const { normalizeState } = await import('./defaults');
+    const old = { version: 1, settings: { childName: 'Léo', parentCode: '1234', general: { minutesPerSeries: 5, weeklyCapMinutes: 90, streakTarget: 10 }, maths: { chronoOn: false, chronoSeconds: 5, tables: [7] } }, mastery: { 'mul:7:3': { ...emptyMastery() } }, ledger: [], records: { maths: 4, francais: 0, anglais: 0 } };
+    const s = normalizeState(old);
+    expect(s.settings.maths.tables).toEqual([7]);
+    expect(s.settings.maths.chronoOn).toBe(false);
+    expect(s.settings.francais.conjugation.verbs).toContain('aller');
+    expect(s.settings.anglais.themes.length).toBeGreaterThan(0);
+    expect(s.resets).toEqual({ wallet: '', progress: '' });
+    expect(Object.keys(s.mastery)).toEqual(['mul:7:3']);
+  });
+});

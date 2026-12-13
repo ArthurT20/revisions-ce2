@@ -4,10 +4,12 @@ import { useApp } from '../state/AppContext';
 import { formatMinutes, weekDays } from '../domain/dates';
 import { balance, earnedPerDay, earnedThisWeek } from '../domain/wallet';
 import { Icons, IconButton, Screen, Star } from '../components/ui';
+import { questionIds } from '../domain/questions';
+import type { Subject } from '../domain/types';
 
 const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
-export function Home({ onPlayMaths, onSwitchProfile }: { onPlayMaths: () => void; onSwitchProfile: () => void }) {
+export function Home({ onPlay, onSwitchProfile }: { onPlay: (s: Subject) => void; onSwitchProfile: () => void }) {
   const { state } = useApp();
   const now = new Date();
   const { general } = state.settings;
@@ -15,6 +17,7 @@ export function Home({ onPlayMaths, onSwitchProfile }: { onPlayMaths: () => void
   const week = earnedThisWeek(state.ledger, now);
   const perDay = earnedPerDay(state.ledger, now);
   const todayIndex = (now.getDay() + 6) % 7;
+  const active = (subject: Subject) => questionIds(state, subject).length > 0;
   const dateLabel = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
@@ -30,20 +33,17 @@ export function Home({ onPlayMaths, onSwitchProfile }: { onPlayMaths: () => void
       <section className="stack-sm">
         <h2 className="label">Que veux-tu réviser ?</h2>
         <div className="subjects">
-          <button type="button" className="subject subject--maths" onClick={onPlayMaths}>
-            <span className="subject__icon">{Icons.maths}</span>
-            <span className="subject__name">Maths</span>
-          </button>
-          <button type="button" className="subject subject--fr" disabled>
-            <span className="subject__icon">{Icons.book}</span>
-            <span className="subject__name">Français</span>
-            <span className="subject__soon">Bientôt</span>
-          </button>
-          <button type="button" className="subject subject--en" disabled>
-            <span className="subject__icon">{Icons.english}</span>
-            <span className="subject__name">Anglais</span>
-            <span className="subject__soon">Bientôt</span>
-          </button>
+          {([
+            ['maths', 'Maths', Icons.maths, 'subject--maths'],
+            ['francais', 'Français', Icons.book, 'subject--fr'],
+            ['anglais', 'Anglais', Icons.english, 'subject--en'],
+          ] as const).map(([subject, name, icon, cls]) => (
+            <button type="button" key={subject} className={`subject ${cls}`} disabled={!active(subject)} onClick={() => onPlay(subject)}>
+              <span className="subject__icon">{icon}</span>
+              <span className="subject__name">{name}</span>
+              {!active(subject) && <span className="subject__soon">Rien d’activé</span>}
+            </button>
+          ))}
         </div>
       </section>
 

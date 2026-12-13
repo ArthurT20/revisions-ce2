@@ -50,6 +50,46 @@ export interface MathsSettings {
   tables: number[];
 }
 
+export interface ChronoSettings {
+  chronoOn: boolean;
+  chronoSeconds: number;
+}
+
+/** Formes saisies à la main par le parent pour un verbe absent de la base (6 formes par temps). */
+export type CustomForms = Partial<Record<'present' | 'futur' | 'imparfait' | 'passe-compose', string[]>>;
+
+export interface WordPair {
+  from: string;
+  to: string;
+}
+
+export interface FrancaisSettings extends ChronoSettings {
+  conjugation: {
+    on: boolean;
+    tenses: ('present' | 'futur' | 'imparfait' | 'passe-compose')[];
+    verbs: string[];
+    /** Formes corrigées ou saisies à la main, par verbe. */
+    custom: Record<string, CustomForms>;
+  };
+  invariables: { on: boolean; words: string[] };
+  accords: { on: boolean; plural: boolean; feminine: boolean; plurals: WordPair[]; feminines: WordPair[] };
+}
+
+export interface EnglishWord {
+  theme: string;
+  fr: string;
+  en: string[];
+}
+
+export interface AnglaisSettings extends ChronoSettings {
+  themes: string[];
+  /** Mots ajoutés par le parent. */
+  extraWords: EnglishWord[];
+  /** Mots de la liste de départ retirés par le parent (identifiants). */
+  removed: string[];
+  caseTolerant: boolean;
+}
+
 export interface GeneralSettings {
   minutesPerSeries: number;
   weeklyCapMinutes: number;
@@ -62,6 +102,8 @@ export interface Settings {
   parentCode: string;
   general: GeneralSettings;
   maths: MathsSettings;
+  francais: FrancaisSettings;
+  anglais: AnglaisSettings;
 }
 
 export interface AppState {

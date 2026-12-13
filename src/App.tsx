@@ -2,16 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { useApp } from './state/AppContext';
+import type { Subject } from './domain/types';
 import { Home } from './screens/Home';
 import { Play } from './screens/Play';
 import { ParentHome, SettingsHome, SettingsMaths } from './screens/Parent';
+import { SettingsAnglais, SettingsFrancais } from './screens/SettingsSubjects';
 import { AccountScreen, NewPasswordScreen, ParentCode, Setup, WhoPlays } from './screens/Profiles';
 
-type Route = 'who' | 'code' | 'home' | 'play' | 'parent' | 'settings' | 'settingsMaths';
+type Route = 'who' | 'code' | 'home' | 'play' | 'parent' | 'settings' | 'settingsMaths' | 'settingsFrancais' | 'settingsAnglais';
 
 export default function App() {
   const { state, checkingAccount, sync, recoveringPassword, account } = useApp();
   const [route, setRoute] = useState<Route>('who');
+  const [subject, setSubject] = useState<Subject>('maths');
   // Après une connexion ou une déconnexion, on repart de l'écran "Qui joue ?".
   useEffect(() => setRoute('who'), [account?.id]);
   const configured = state.settings.childName !== '' && state.settings.parentCode !== '';
@@ -29,14 +32,18 @@ export default function App() {
     case 'code':
       return <ParentCode onOk={() => setRoute('parent')} onCancel={() => setRoute('who')} />;
     case 'home':
-      return <Home onPlayMaths={() => setRoute('play')} onSwitchProfile={() => setRoute('who')} />;
+      return <Home onPlay={(s) => { setSubject(s); setRoute('play'); }} onSwitchProfile={() => setRoute('who')} />;
     case 'play':
-      return <Play onExit={() => setRoute('home')} />;
+      return <Play key={subject} subject={subject} onExit={() => setRoute('home')} />;
     case 'parent':
       return <ParentHome onSettings={() => setRoute('settings')} onSwitchProfile={() => setRoute('who')} />;
     case 'settings':
-      return <SettingsHome onBack={() => setRoute('parent')} onMaths={() => setRoute('settingsMaths')} />;
+      return <SettingsHome onBack={() => setRoute('parent')} onMaths={() => setRoute('settingsMaths')} onFrancais={() => setRoute('settingsFrancais')} onAnglais={() => setRoute('settingsAnglais')} />;
     case 'settingsMaths':
       return <SettingsMaths onBack={() => setRoute('settings')} />;
+    case 'settingsFrancais':
+      return <SettingsFrancais onBack={() => setRoute('settings')} />;
+    case 'settingsAnglais':
+      return <SettingsAnglais onBack={() => setRoute('settings')} />;
   }
 }

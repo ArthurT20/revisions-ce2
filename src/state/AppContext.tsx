@@ -11,6 +11,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { mergeStates, sameData } from '../domain/merge';
+import { normalizeState } from '../domain/defaults';
 import type { AppState } from '../domain/types';
 import type { Store } from '../storage/store';
 import { friendlyError } from '../storage/remote';
@@ -88,7 +89,8 @@ export function AppProvider({ store, remote, children }: { store: Store; remote:
     }
     setSync((x) => ({ ...x, status: 'syncing', error: null }));
     try {
-      const remoteState = await remote.pull(acc.id);
+      const pulled = await remote.pull(acc.id);
+      const remoteState = pulled ? normalizeState(pulled) : null;
       const local = stateRef.current;
       const merged = remoteState ? mergeStates(local, remoteState) : local;
       if (!sameData(merged, local)) {

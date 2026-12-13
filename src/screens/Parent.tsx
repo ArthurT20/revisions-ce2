@@ -6,6 +6,11 @@ import { useApp } from '../state/AppContext';
 import type { SyncStatus } from '../state/AppContext';
 import { formatMinutes } from '../domain/dates';
 import { ALL_TABLES, MULTIPLIERS, multiplicationId } from '../domain/maths';
+import { PRONOUN_VARIANTS, TENSE_LABELS } from '../domain/conjugation';
+import { THEME_LABELS } from '../domain/content';
+import type { Theme } from '../domain/content';
+import { describeId, englishWords, questionIds, subjectOf } from '../domain/questions';
+import type { Subject } from '../domain/types';
 import type { AppState, Level } from '../domain/types';
 import { adjustEntry, balance, earnedThisWeek, spendEntry } from '../domain/wallet';
 import { resetState } from '../domain/reset';
@@ -161,16 +166,6 @@ export function ParentHome({ onSettings, onSwitchProfile }: { onSettings: () => 
   const bal = balance(state.ledger);
   const [amount, setAmount] = useState(5);
   const wins = state.ledger.filter((e) => e.type === 'earn' && new Date(e.at) >= new Date(now.getTime() - 7 * 864e5)).length;
-  const tables = [...state.settings.maths.tables].sort((a, b) => a - b);
-
-  const worst = Object.entries(state.mastery)
-    .filter(([id, m]) => id.startsWith('mul:') && m.errors > 0)
-    .sort((a, b) => b[1].errors - a[1].errors)
-    .slice(0, 3)
-    .map(([id, m]) => {
-      const [, t, k] = id.split(':');
-      return `${t} × ${k} (${m.errors})`;
-    });
 
   const spend = () => {
     if (amount > bal) return;
@@ -214,21 +209,117 @@ export function ParentHome({ onSettings, onSwitchProfile }: { onSettings: () => 
         <div className="card"><div className="muted small">Séries (7 j)</div><div className="stat">{wins}</div></div>
       </div>
 
+      <Progress />
+
+      <History state={state} />
+    </Screen>
+  );
+}
+
+function Cells({ ids, mastery }: { ids: string[]; mastery: AppState['mastery'] }) {
+  return (
+    <div className="cells">
+      {ids.map((id) => {
+        const level = mastery[id]?.level ?? 'new';
+        return <span key={id} className="cell cell--sm" style={{ background: LEVEL_COLORS[level] }} title={`${describeId(id)} : ${LEVEL_LABELS[level]}`} />;
+      })}
+    </div>
+  );
+}
+
+const SUBJECT_TABS: [Subject, string][] = [['maths', 'Maths'], ['francais', 'Français'], ['anglais', 'Anglais']];
+
+function Progress() {
+  const { state } = useApp();
+  const [tab, setTab] = useState<Subject>('maths');
+  const f = state.settings.francais;
+  const [tense, setTense] = useState(f.conjugation.tenses[0]);
+  const activeTense = f.conjugation.tenses.includes(tense) ? tense : f.conjugation.tenses[0];
+  const tables = [...state.settings.maths.tables].sort((a, b) => a - b);
+  const ids = questionIds(state, tab);
+
+  const worst = Object.entries(state.mastery)
+    .filter(([id, m]) => subjectOf(id) === tab && m.errors > 0)
+    .sort((a, b) => b[1].errors - a[1].errors)
+    .slice(0, 4)
+    .map(([id, m]) => `${describeId(id)} (${m.errors})`);
+
+  const counts = { mastered: 0, learning: 0, weak: 0, new: 0 } as Record<Level, number>;
+  for (const id of ids) counts[state.mastery[id]?.level ?? 'new'] += 1;
+
+  return (
+    <>
       <section className="card stack-sm">
-        <h2 className="label">Ce qu’il sait par cœur · Maths</h2>
-        <div className="grid-head" style={{ gridTemplateColumns: `34px repeat(10, minmax(0, 1fr))` }}>
-          <span />
-          {MULTIPLIERS.map((m) => <span key={m}>{m}</span>)}
+        <div className="row">
+          <h2 className="label">Ce qu’il sait par cœur</h2>
         </div>
-        {tables.map((t) => (
-          <div key={t} className="grid-row" style={{ gridTemplateColumns: `34px repeat(10, minmax(0, 1fr))` }}>
-            <span className="grid-row__label">×{t}</span>
-            {MULTIPLIERS.map((m) => {
-              const level = state.mastery[multiplicationId(t, m)]?.level ?? 'new';
-              return <span key={m} className="cell" style={{ background: LEVEL_COLORS[level] }} title={`${t} × ${m} : ${LEVEL_LABELS[level]}`} />;
-            })}
+        <div className="segmented segmented--3" role="tablist">
+          {SUBJECT_TABS.map(([s, label]) => (
+            <button key={s} type="button" role="tab" aria-selected={tab === s} className={tab === s ? 'on' : ''} onClick={() => setTab(s)}>{label}</button>
+          ))}
+        </div>
+        <div className="muted small">{counts.mastered} maîtrisés · {counts.learning} en cours · {counts.weak} à retravailler · {counts.new} jamais vus</div>
+
+        {tab === 'maths' && (
+          <>
+            <div className="grid-head" style={{ gridTemplateColumns: '34px repeat(10, minmax(0, 1fr))' }}>
+              <span />
+              {MULTIPLIERS.map((m) => <span key={m}>{m}</span>)}
+            </div>
+            {tables.map((t) => (
+              <div key={t} className="grid-row" style={{ gridTemplateColumns: '34px repeat(10, minmax(0, 1fr))' }}>
+                <span className="grid-row__label">×{t}</span>
+                {MULTIPLIERS.map((m) => {
+                  const level = state.mastery[multiplicationId(t, m)]?.level ?? 'new';
+                  return <span key={m} className="cell" style={{ background: LEVEL_COLORS[level] }} title={`${t} × ${m} : ${LEVEL_LABELS[level]}`} />;
+                })}
+              </div>
+            ))}
+          </>
+        )}
+
+        {tab === 'francais' && (
+          <>
+            {f.conjugation.on && f.conjugation.verbs.length > 0 && (
+              <>
+                {f.conjugation.tenses.length > 1 && (
+                  <div className="chips">
+                    {f.conjugation.tenses.map((t) => (
+                      <button key={t} type="button" className={t === activeTense ? 'chip chip--on chip--sm' : 'chip chip--sm'} onClick={() => setTense(t)}>{TENSE_LABELS[t]}</button>
+                    ))}
+                  </div>
+                )}
+                <div className="grid-head" style={{ gridTemplateColumns: '74px repeat(6, minmax(0, 1fr))' }}>
+                  <span />
+                  {PRONOUN_VARIANTS.map((v) => <span key={v[0]}>{v[0] === 'il' ? 'il' : v[0] === 'ils' ? 'ils' : v[0]}</span>)}
+                </div>
+                {f.conjugation.verbs.map((verb) => (
+                  <div key={verb} className="grid-row" style={{ gridTemplateColumns: '74px repeat(6, minmax(0, 1fr))' }}>
+                    <span className="grid-row__label grid-row__label--word">{verb}</span>
+                    {[0, 1, 2, 3, 4, 5].map((p) => {
+                      const level = state.mastery[`conj:${activeTense}:${verb}:${p}`]?.level ?? 'new';
+                      return <span key={p} className="cell" style={{ background: LEVEL_COLORS[level] }} title={`${PRONOUN_VARIANTS[p].join('/')} · ${verb} : ${LEVEL_LABELS[level]}`} />;
+                    })}
+                  </div>
+                ))}
+              </>
+            )}
+            {f.invariables.on && (
+              <div className="stack-xs"><span className="small"><strong>Mots invariables</strong></span><Cells ids={ids.filter((i) => i.startsWith('inv:'))} mastery={state.mastery} /></div>
+            )}
+            {f.accords.on && (
+              <div className="stack-xs"><span className="small"><strong>Accords</strong></span><Cells ids={ids.filter((i) => i.startsWith('pl:') || i.startsWith('fem:'))} mastery={state.mastery} /></div>
+            )}
+          </>
+        )}
+
+        {tab === 'anglais' && state.settings.anglais.themes.map((theme) => (
+          <div key={theme} className="stack-xs">
+            <span className="small"><strong>{THEME_LABELS[theme as Theme] ?? theme}</strong></span>
+            <Cells ids={englishWords({ ...state.settings, anglais: { ...state.settings.anglais, themes: [theme] } }).map((w) => `en:${w.theme}:${w.fr}`)} mastery={state.mastery} />
           </div>
         ))}
+
         <div className="legend">
           {(Object.keys(LEVEL_COLORS) as Level[]).map((l) => (
             <span key={l}><i style={{ background: LEVEL_COLORS[l] }} />{LEVEL_LABELS[l]}</span>
@@ -240,9 +331,7 @@ export function ParentHome({ onSettings, onSwitchProfile }: { onSettings: () => 
         <h2 className="label">Les plus ratés</h2>
         <div className="muted">{worst.length ? worst.join(' · ') : 'Aucune erreur pour l’instant.'}</div>
       </section>
-
-      <History state={state} />
-    </Screen>
+    </>
   );
 }
 
@@ -263,10 +352,12 @@ function History({ state }: { state: AppState }) {
   );
 }
 
-export function SettingsHome({ onBack, onMaths }: { onBack: () => void; onMaths: () => void }) {
+export function SettingsHome({ onBack, onMaths, onFrancais, onAnglais }: { onBack: () => void; onMaths: () => void; onFrancais: () => void; onAnglais: () => void }) {
   const { state, update } = useApp();
   const g = state.settings.general;
   const m = state.settings.maths;
+  const fr = state.settings.francais;
+  const en = state.settings.anglais;
   const [newCode, setNewCode] = useState('');
   const [codeSaved, setCodeSaved] = useState(false);
   const setGeneral = (patch: Partial<typeof g>) =>
@@ -286,14 +377,16 @@ export function SettingsHome({ onBack, onMaths }: { onBack: () => void; onMaths:
           <span className="list-row__text"><strong>Maths</strong><span className="muted small">{m.chronoOn ? `Chrono ${m.chronoSeconds} s` : 'Sans chrono'} · {m.tables.length} tables</span></span>
           {Icons.chevron}
         </button>
-        <div className="list-row list-row--disabled">
+        <button type="button" className="list-row" onClick={onFrancais}>
           <i className="dot" style={{ background: '#B83232' }} />
-          <span className="list-row__text"><strong>Français</strong><span className="muted small">Bientôt</span></span>
-        </div>
-        <div className="list-row list-row--disabled">
+          <span className="list-row__text"><strong>Français</strong><span className="muted small">{fr.chronoOn ? `Chrono ${fr.chronoSeconds} s` : 'Sans chrono'} · {[fr.conjugation.on, fr.invariables.on, fr.accords.on].filter(Boolean).length} exercices actifs</span></span>
+          {Icons.chevron}
+        </button>
+        <button type="button" className="list-row" onClick={onAnglais}>
           <i className="dot" style={{ background: '#1E7A55' }} />
-          <span className="list-row__text"><strong>Anglais</strong><span className="muted small">Bientôt</span></span>
-        </div>
+          <span className="list-row__text"><strong>Anglais</strong><span className="muted small">{en.chronoOn ? `Chrono ${en.chronoSeconds} s` : 'Sans chrono'} · {en.themes.length} thèmes actifs</span></span>
+          {Icons.chevron}
+        </button>
       </section>
 
       <section className="card stack-xs">

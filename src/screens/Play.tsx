@@ -1,4 +1,4 @@
-// Une partie de maths : questions en continu, compteur de 10 d'affilée,
+// Une partie dans une matière : questions en continu, compteur de 10 d'affilée,
 // écran d'erreur, écran de victoire (+5 min) et écran de plafond atteint.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,12 +6,15 @@ import { useApp } from '../state/AppContext';
 import { dayKey, formatMinutes } from '../domain/dates';
 import { FAST_SECONDS } from '../domain/defaults';
 import { pickNext, updateMastery } from '../domain/mastery';
-import { isCorrectNumber, multiplicationFact, multiplicationIds } from '../domain/maths';
+import { isCorrectNumber } from '../domain/maths';
+import { buildQuestion, isCorrectText, questionIds } from '../domain/questions';
+import type { Question } from '../domain/questions';
 import { applyAnswer } from '../domain/streak';
 import type { StreakState } from '../domain/streak';
-import type { Fact } from '../domain/types';
+import type { AppState, Subject } from '../domain/types';
 import { balance, earnEntry, earnedThisWeek, minutesToGrant } from '../domain/wallet';
 import { Icons, IconButton, Keypad, Screen, Star, Stars, TimerRing } from '../components/ui';
+import { canSpeak, speak } from '../components/speech';
 
 type Phase =
   | { kind: 'question' }
@@ -20,31 +23,45 @@ type Phase =
   | { kind: 'capped'; balanceAfter: number };
 
 const ERROR_DELAY_MS = 2500;
-const MAX_DIGITS = 3;
+const MAX_DIGITS = 4;
 
-export function Play({ onExit }: { onExit: () => void }) {
+const SUBJECT_TAG: Record<Subject, string> = { maths: 'tag--maths', francais: 'tag--fr', anglais: 'tag--en' };
+
+function nextQuestion(ids: string[], state: AppState, previousId: string | null): Question | null {
+  let pool = ids;
+  for (let tries = 0; tries < 20 && pool.length > 0; tries++) {
+    const id = pickNext(pool, state.mastery, previousId);
+    const q = buildQuestion(id, state);
+    if (q) return q;
+    pool = pool.filter((x) => x !== id);
+  }
+  return null;
+}
+
+export function Play({ subject, onExit }: { subject: Subject; onExit: () => void }) {
   const { state, update } = useApp();
-  const { maths, general } = state.settings;
-  const ids = useMemo(() => multiplicationIds(maths.tables), [maths.tables]);
+  const { general } = state.settings;
+  const chrono = state.settings[subject];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ids = useMemo(() => questionIds(state, subject), [state.settings, subject]);
 
-  const [fact, setFact] = useState<Fact>(() => multiplicationFact(pickNext(ids, state.mastery, null)));
-  const [input, setInput] = useState('');
-  const [phase, setPhase] = useState<Phase>({ kind: 'question' });
-  const [streak, setStreak] = useState<StreakState>({ count: 0, best: state.records.maths });
-  const [now, setNow] = useState(() => Date.now());
-  const startedAt = useRef(Date.now());
-  const answered = useRef(false);
-
-  const limitMs = maths.chronoSeconds * 1000;
-  const elapsed = now - startedAt.current;
-  const remainingMs = Math.max(0, limitMs - elapsed);
-
-  // Référence à jour de l'état pour le tirage (évite de recréer les callbacks).
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const nextQuestion = useCallback(() => {
-    setFact((prev) => multiplicationFact(pickNext(ids, stateRef.current.mastery, prev.id)));
+  const [question, setQuestion] = useState<Question | null>(() => nextQuestion(ids, state, null));
+  const [input, setInput] = useState('');
+  const [phase, setPhase] = useState<Phase>({ kind: 'question' });
+  const [streak, setStreak] = useState<StreakState>({ count: 0, best: state.records[subject] });
+  const [now, setNow] = useState(() => Date.now());
+  const startedAt = useRef(Date.now());
+  const answered = useRef(false);
+  const textRef = useRef<HTMLInputElement>(null);
+
+  const limitMs = chrono.chronoSeconds * 1000;
+  const remainingMs = Math.max(0, limitMs - (now - startedAt.current));
+
+  const goNext = useCallback(() => {
+    setQuestion((prev) => nextQuestion(ids, stateRef.current, prev?.id ?? null));
     setInput('');
     setPhase({ kind: 'question' });
     startedAt.current = Date.now();
@@ -54,61 +71,71 @@ export function Play({ onExit }: { onExit: () => void }) {
 
   const submit = useCallback(
     (given: string, timeout: boolean) => {
-      if (answered.current) return;
+      if (answered.current || !question) return;
       answered.current = true;
       const at = new Date();
       const ms = Date.now() - startedAt.current;
-      const correct = !timeout && isCorrectNumber(given, fact.answer);
-      const inTime = !maths.chronoOn || ms <= limitMs;
+      const correct = !timeout && (question.kind === 'number' ? isCorrectNumber(given, question.answers[0]) : isCorrectText(given, question));
+      const inTime = !chrono.chronoOn || ms <= limitMs;
       const ok = correct && inTime;
-      const fast = ok && ms < FAST_SECONDS.maths * 1000;
+      const fast = ok && ms < FAST_SECONDS[subject] * 1000;
       const outcome = applyAnswer(streak, ok, general.streakTarget);
       setStreak(outcome.state);
 
-      // On calcule le nouvel état à partir de l'état courant, puis on l'enregistre.
       const s = stateRef.current;
-      const mastery = { ...s.mastery, [fact.id]: updateMastery(s.mastery[fact.id], { correct, inTime, fast, day: dayKey(at), at: at.toISOString() }) };
-      const records = { ...s.records, maths: Math.max(s.records.maths, outcome.state.best) };
+      const mastery = { ...s.mastery, [question.id]: updateMastery(s.mastery[question.id], { correct, inTime, fast, day: dayKey(at), at: at.toISOString() }) };
+      const records = { ...s.records, [subject]: Math.max(s.records[subject], outcome.state.best) };
       let ledger = s.ledger;
-      let nextPhase: Phase = { kind: 'error', given, timeout: timeout || !inTime };
-      if (outcome.kind === 'continue') nextPhase = { kind: 'question' };
+      let next: Phase = { kind: 'error', given, timeout: timeout || !inTime };
+      if (outcome.kind === 'continue') next = { kind: 'question' };
       if (outcome.kind === 'won') {
         const week = earnedThisWeek(s.ledger, at);
         const granted = minutesToGrant(week, s.settings.general.minutesPerSeries, s.settings.general.weeklyCapMinutes);
-        if (granted > 0) ledger = [...s.ledger, earnEntry(granted, 'maths', at)];
+        if (granted > 0) ledger = [...s.ledger, earnEntry(granted, subject, at)];
         const balanceAfter = balance(ledger);
-        nextPhase = granted > 0 ? { kind: 'won', granted, balanceAfter, weekAfter: week + granted } : { kind: 'capped', balanceAfter };
+        next = granted > 0 ? { kind: 'won', granted, balanceAfter, weekAfter: week + granted } : { kind: 'capped', balanceAfter };
       }
       const nextState = { ...s, mastery, records, ledger };
       stateRef.current = nextState;
       update(() => nextState);
 
-      if (nextPhase.kind === 'question') nextQuestion();
-      else setPhase(nextPhase);
+      if (next.kind === 'question') goNext();
+      else setPhase(next);
     },
-    [fact, maths.chronoOn, limitMs, streak, general.streakTarget, update, nextQuestion],
+    [question, chrono.chronoOn, limitMs, subject, streak, general.streakTarget, update, goNext],
   );
 
-  // Chrono : rafraîchit l'affichage et déclenche le temps écoulé.
+  // Chrono.
   useEffect(() => {
-    if (phase.kind !== 'question' || !maths.chronoOn) return;
+    if (phase.kind !== 'question' || !chrono.chronoOn) return;
     const t = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(t);
-  }, [phase.kind, maths.chronoOn, fact]);
+  }, [phase.kind, chrono.chronoOn, question]);
 
   useEffect(() => {
-    if (phase.kind === 'question' && maths.chronoOn && remainingMs <= 0) submit(input, true);
-  }, [phase.kind, maths.chronoOn, remainingMs, submit, input]);
+    if (phase.kind === 'question' && chrono.chronoOn && remainingMs <= 0) submit(input, true);
+  }, [phase.kind, chrono.chronoOn, remainingMs, submit, input]);
 
-  // Après une erreur : la bonne réponse reste affichée, puis question suivante.
+  // Après une erreur : la correction reste affichée, puis question suivante.
   useEffect(() => {
     if (phase.kind !== 'error') return;
-    const t = setTimeout(nextQuestion, ERROR_DELAY_MS);
+    const t = setTimeout(goNext, ERROR_DELAY_MS);
     return () => clearTimeout(t);
-  }, [phase.kind, nextQuestion]);
+  }, [phase.kind, goNext]);
 
-  // Clavier de l'ordinateur : chiffres, Retour arrière, Entrée.
+  // Dictée : le mot est lu à voix haute à chaque nouvelle question.
   useEffect(() => {
+    if (phase.kind === 'question' && question?.speak) speak(question.speak);
+  }, [question, phase.kind]);
+
+  // Le champ texte garde le focus, pour que le clavier du téléphone reste ouvert.
+  useEffect(() => {
+    if (phase.kind === 'question' && question?.kind === 'text') textRef.current?.focus();
+  }, [question, phase.kind]);
+
+  // Clavier de l'ordinateur pour les nombres : chiffres, Retour arrière, Entrée.
+  useEffect(() => {
+    if (question?.kind !== 'number') return;
     const onKey = (e: KeyboardEvent) => {
       if (phase.kind !== 'question') return;
       if (/^\d$/.test(e.key)) setInput((v) => (v.length < MAX_DIGITS ? v + e.key : v));
@@ -117,12 +144,26 @@ export function Play({ onExit }: { onExit: () => void }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase.kind, input, submit]);
+  }, [phase.kind, input, submit, question?.kind]);
 
-  if (phase.kind === 'won') return <Won phase={phase} cap={general.weeklyCapMinutes} onContinue={nextQuestion} onExit={onExit} />;
-  if (phase.kind === 'capped') return <Capped balanceAfter={phase.balanceAfter} cap={general.weeklyCapMinutes} onContinue={nextQuestion} onExit={onExit} />;
+  if (phase.kind === 'won') return <Won phase={phase} cap={general.weeklyCapMinutes} onContinue={goNext} onExit={onExit} />;
+  if (phase.kind === 'capped') return <Capped balanceAfter={phase.balanceAfter} cap={general.weeklyCapMinutes} onContinue={goNext} onExit={onExit} />;
+
+  if (!question) {
+    return (
+      <Screen>
+        <div className="row"><IconButton label="Retour" onClick={onExit}>{Icons.back}</IconButton></div>
+        <div className="card center-col">
+          <p className="lead">Aucun exercice n’est activé dans cette matière.</p>
+          <p className="muted">Demande à un parent de choisir le programme dans les réglages.</p>
+        </div>
+      </Screen>
+    );
+  }
 
   const isError = phase.kind === 'error';
+  const ttsMissing = !!question.speak && !canSpeak();
+
   return (
     <Screen>
       <div className="row">
@@ -133,37 +174,74 @@ export function Play({ onExit }: { onExit: () => void }) {
       {isError ? (
         <section className="card card--error center-col" aria-live="assertive">
           <div className="error-title">{phase.timeout ? 'Temps écoulé !' : 'Pas tout à fait…'}</div>
-          {!phase.timeout && phase.given !== '' && <div className="struck">{fact.prompt} = {phase.given}</div>}
-          <div className="question">{fact.prompt} = <span className="good">{fact.answer}</span></div>
+          {question.kind === 'text' && <div className="muted small">{question.label}{question.instruction && !question.speak ? ` · ${question.instruction}` : ''}</div>}
+          {!phase.timeout && phase.given.trim() !== '' && <div className="struck">{phase.given}</div>}
+          {question.kind === 'number' ? (
+            <div className="question">{question.big} = <span className="good">{question.answers[0]}</span></div>
+          ) : (
+            <div className="solution good">{question.solution}</div>
+          )}
           <div className="muted">Retiens-le bien, il reviendra bientôt.</div>
         </section>
       ) : (
         <section className="card center-col">
-          {maths.chronoOn ? (
-            <TimerRing fraction={remainingMs / limitMs} seconds={Math.ceil(remainingMs / 1000)} />
-          ) : (
-            <div className="muted small">Sans chrono</div>
-          )}
-          <div className="question" aria-live="polite">
-            {fact.prompt} = <span className="answer-slot">{input}<span className="caret">|</span></span>
+          <div className="q-head">
+            <span className={`tag ${SUBJECT_TAG[subject]}`}>{question.label}</span>
+            {chrono.chronoOn ? <TimerRing size={52} fraction={remainingMs / limitMs} seconds={Math.ceil(remainingMs / 1000)} /> : <span className="muted small">Sans chrono</span>}
           </div>
+          {question.instruction && <div className="instruction">{question.instruction}</div>}
+          {question.speak && (
+            <button type="button" className="speak-btn" aria-label="Écouter le mot" onClick={() => speak(question.speak!)}>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+            </button>
+          )}
+          {ttsMissing && <div className="notice">Lecture vocale indisponible sur cet appareil : le mot est <strong>{question.speak}</strong>.</div>}
+          {question.kind === 'number' ? (
+            <div className="question" aria-live="polite">
+              {question.big} = <span className="answer-slot">{input}<span className="caret">|</span></span>
+            </div>
+          ) : (
+            question.big && <div className="big-word">{question.big}</div>
+          )}
           <div className="muted small">
             {streak.count > 0 ? `${streak.count} d’affilée, encore ${general.streakTarget - streak.count} !` : `${general.streakTarget} d’affilée pour gagner ${formatMinutes(general.minutesPerSeries)}`}
           </div>
         </section>
       )}
 
-      {isError && (
-        <div className="notice">Le compteur repart à 0. Ton record reste <strong>{state.records.maths}</strong>.</div>
+      {isError && <div className="notice">Le compteur repart à 0. Ton record reste <strong>{state.records[subject]}</strong>.</div>}
+
+      {question.kind === 'text' && (
+        <form className="text-answer" onSubmit={(e) => { e.preventDefault(); if (phase.kind === 'question' && input.trim() !== '') submit(input, false); }}>
+          <label className="text-answer__line">
+            {question.before && <span className="text-answer__before">{question.before}</span>}
+            <input
+              ref={textRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              readOnly={isError}
+              aria-label="Ta réponse"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="done"
+              lang={subject === 'anglais' ? 'en' : 'fr'}
+            />
+          </label>
+          <button type="submit" className="btn btn--primary" disabled={isError || input.trim() === ''}>Valider</button>
+        </form>
       )}
 
       <div className="grow" />
-      <Keypad
-        disabled={isError}
-        onDigit={(d) => setInput((v) => (v.length < MAX_DIGITS ? v + d : v))}
-        onBackspace={() => setInput((v) => v.slice(0, -1))}
-        onOk={() => input !== '' && submit(input, false)}
-      />
+      {question.kind === 'number' && (
+        <Keypad
+          disabled={isError}
+          onDigit={(d) => setInput((v) => (v.length < MAX_DIGITS ? v + d : v))}
+          onBackspace={() => setInput((v) => v.slice(0, -1))}
+          onOk={() => input !== '' && submit(input, false)}
+        />
+      )}
     </Screen>
   );
 }
@@ -173,12 +251,12 @@ function Won({ phase, cap, onContinue, onExit }: { phase: Extract<Phase, { kind:
     <Screen>
       <div className="center-col celebrate">
         <div className="badge-star"><Star filled size={88} /></div>
-        <h1 className="title">Bravo, 10 sur 10 d’affilée !</h1>
+        <h1 className="title">Bravo, 10 sur 10 d’affilée&#8239;!</h1>
         <p className="lead">{formatMinutes(phase.granted)} ajoutées à ton temps de jeu</p>
         <div className="card card--dashed wallet-change">
           <div><div className="muted small">Temps de jeu</div><div className="wallet__amount">{formatMinutes(phase.balanceAfter)}</div></div>
         </div>
-        <p className="muted small">Cette semaine : {formatMinutes(phase.weekAfter)} gagnées sur {formatMinutes(cap)}</p>
+        <p className="muted small">Cette semaine&#8239;: {formatMinutes(phase.weekAfter)} gagnées sur {formatMinutes(cap)}</p>
       </div>
       <div className="grow" />
       <button type="button" className="btn btn--primary" onClick={onContinue}>Continuer</button>
@@ -192,7 +270,7 @@ function Capped({ balanceAfter, cap, onContinue, onExit }: { balanceAfter: numbe
     <Screen>
       <div className="center-col celebrate">
         <div className="badge-star"><Star filled size={88} /></div>
-        <h1 className="title">Bravo, tu as gagné tout ton temps de la semaine !</h1>
+        <h1 className="title">Bravo, tu as gagné tout ton temps de la semaine&#8239;!</h1>
         <p className="lead">Nouvelles minutes à gagner dès lundi.</p>
         <div className="card wallet-change">
           <div className="row"><span className="muted">Gagné cette semaine</span><strong>{formatMinutes(cap)} / {formatMinutes(cap)}</strong></div>
