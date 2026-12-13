@@ -31,6 +31,11 @@ interface AppContextValue {
   signOut: () => Promise<void>;
   useLocalOnly: () => void;
   syncNow: () => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  changePassword: (newPassword: string) => Promise<void>;
+  /** Vrai quand l'application a été ouverte depuis le lien "mot de passe oublié". */
+  recoveringPassword: boolean;
+  finishRecovery: () => void;
 }
 
 const Ctx = createContext<AppContextValue | null>(null);
@@ -51,6 +56,7 @@ export function AppProvider({ store, remote, children }: { store: Store; remote:
   const [checkingAccount, setChecking] = useState(true);
   const [localOnly, setLocalOnly] = useState(readLocalOnly);
   const [sync, setSync] = useState<AppContextValue['sync']>({ status: 'signed-out', lastSyncedAt: null, error: null });
+  const [recoveringPassword, setRecovering] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -106,6 +112,9 @@ export function AppProvider({ store, remote, children }: { store: Store; remote:
     });
     await syncing.current;
   }, [runSync]);
+
+  // Ouverture depuis le lien "mot de passe oublié" : on demande un nouveau mot de passe.
+  useEffect(() => remote.onPasswordRecovery(() => setRecovering(true)), [remote]);
 
   // Au démarrage : retrouver la session du compte famille.
   useEffect(() => {
@@ -177,6 +186,24 @@ export function AppProvider({ store, remote, children }: { store: Store; remote:
     setSync({ status: 'signed-out', lastSyncedAt: null, error: null });
   }, [remote, syncNow]);
 
+  const requestPasswordReset = useCallback((email: string) => remote.requestPasswordReset(email.trim()), [remote]);
+
+  const changePassword = useCallback(
+    async (newPassword: string) => {
+      await remote.changePassword(newPassword);
+      // Le lien de récupération connecte le compte : on récupère ses données.
+      const acc = await remote.currentAccount();
+      if (acc && !accountRef.current) {
+        setAccount(acc);
+        accountRef.current = acc;
+        void syncNow();
+      }
+    },
+    [remote, syncNow],
+  );
+
+  const finishRecovery = useCallback(() => setRecovering(false), []);
+
   const useLocalOnly = useCallback(() => {
     try {
       localStorage.setItem(LOCAL_ONLY_KEY, '1');
@@ -188,8 +215,12 @@ export function AppProvider({ store, remote, children }: { store: Store; remote:
 
   const status: SyncStatus = account ? sync.status : localOnly ? 'local-only' : 'signed-out';
   const value = useMemo(
-    () => ({ state, update, account, checkingAccount, sync: { ...sync, status }, signIn, signUp, signOut, useLocalOnly, syncNow }),
-    [state, update, account, checkingAccount, sync, status, signIn, signUp, signOut, useLocalOnly, syncNow],
+    () => ({
+      state, update, account, checkingAccount, sync: { ...sync, status }, signIn, signUp, signOut, useLocalOnly, syncNow,
+      requestPasswordReset, changePassword, recoveringPassword, finishRecovery,
+    }),
+    [state, update, account, checkingAccount, sync, status, signIn, signUp, signOut, useLocalOnly, syncNow,
+      requestPasswordReset, changePassword, recoveringPassword, finishRecovery],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -221,3 +221,5 @@ button:disabled { cursor: not-allowed; }
 .info-text { margin: 0; font-size: 14px; color: var(--green); }
 .link-btn { background: none; border: none; color: var(--blue); font-size: 15px; font-weight: 700; text-decoration: underline; min-height: 44px; }
 .sync-dot { width: 10px; height: 10px; border-radius: 5px; display: inline-block; margin-right: 6px; }
+.row--wrap { flex-wrap: wrap; }
+.account-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }

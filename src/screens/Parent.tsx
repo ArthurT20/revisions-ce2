@@ -9,6 +9,7 @@ import { ALL_TABLES, MULTIPLIERS, multiplicationId } from '../domain/maths';
 import type { AppState, Level } from '../domain/types';
 import { adjustEntry, balance, earnedThisWeek, spendEntry } from '../domain/wallet';
 import { Icons, IconButton, Screen, Stepper, Switch } from '../components/ui';
+import { PasswordForm } from '../components/PasswordForm';
 
 const LEVEL_COLORS: Record<Level, string> = {
   mastered: '#2E9E6E',
@@ -64,7 +65,9 @@ export function SyncBadge() {
 }
 
 function AccountSection() {
-  const { account, sync, syncNow, signOut } = useApp();
+  const { account, sync, syncNow, signOut, changePassword } = useApp();
+  const [editingPw, setEditingPw] = useState(false);
+  const [pwChanged, setPwChanged] = useState(false);
   return (
     <section className="card stack-xs">
       <h2 className="label">Compte famille</h2>
@@ -74,10 +77,19 @@ function AccountSection() {
             <span className="list-row__text"><strong>{account.email}</strong><SyncBadge /></span>
           </div>
           {sync.error && <p className="error-text">{sync.error}</p>}
-          <div className="row row--gap">
+          <div className="account-actions">
             <button type="button" className="btn btn--small" onClick={() => void syncNow()}>Synchroniser</button>
+            <button type="button" className="btn btn--small" onClick={() => { setEditingPw(true); setPwChanged(false); }}>Changer le mot de passe</button>
             <button type="button" className="btn btn--small" onClick={() => void signOut()}>Se déconnecter</button>
           </div>
+          {pwChanged && <p className="info-text" role="status">Mot de passe changé. Les autres appareils restent connectés.</p>}
+          {editingPw && (
+            <PasswordForm
+              submitLabel="Enregistrer le mot de passe"
+              onCancel={() => setEditingPw(false)}
+              onSubmit={async (pw) => { await changePassword(pw); setEditingPw(false); setPwChanged(true); }}
+            />
+          )}
         </>
       ) : (
         <>

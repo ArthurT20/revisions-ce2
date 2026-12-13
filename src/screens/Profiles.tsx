@@ -4,24 +4,29 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import { Icons, IconButton, Keypad, Screen } from '../components/ui';
 import { friendlyError } from '../storage/remote';
+import { PasswordForm } from '../components/PasswordForm';
 
 /** Connexion du compte famille, une seule fois par appareil. */
 export function AccountScreen() {
-  const { signIn, signUp, useLocalOnly } = useApp();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const { signIn, signUp, useLocalOnly, requestPasswordReset } = useApp();
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const valid = /\S+@\S+\.\S+/.test(email) && password.length >= 8;
+  const emailOk = /\S+@\S+\.\S+/.test(email);
+  const valid = emailOk && (mode === 'forgot' || password.length >= 8);
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      if (mode === 'signin') {
+      if (mode === 'forgot') {
+        await requestPasswordReset(email);
+        setInfo(`Si un compte existe pour ${email.trim()}, un e-mail avec un lien vient d’être envoyé. Ouvrez-le sur cet appareil pour choisir un nouveau mot de passe.`);
+      } else if (mode === 'signin') {
         await signIn(email, password);
       } else {
         const res = await signUp(email, password);
@@ -40,12 +45,13 @@ export function AccountScreen() {
   return (
     <Screen lined>
       <h1 className="title">Compte famille</h1>
-      <p className="muted">
+      {mode === 'forgot' && <p className="muted">Indiquez l’e-mail du compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p>}
+      <p className="muted" hidden={mode === 'forgot'}>
         Le compte garde la progression et la tirelire, et les partage entre le téléphone et l’ordinateur.
         À faire une seule fois par appareil, par un parent.
       </p>
       <div className="segmented" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === 'signin'} className={mode === 'signin' ? 'on' : ''} onClick={() => setMode('signin')}>Se connecter</button>
+        <button type="button" role="tab" aria-selected={mode !== 'signup'} className={mode !== 'signup' ? 'on' : ''} onClick={() => setMode('signin')}>Se connecter</button>
         <button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'on' : ''} onClick={() => setMode('signup')}>Créer le compte</button>
       </div>
       <form className="card form" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void submit(); }}>
@@ -53,17 +59,42 @@ export function AccountScreen() {
           E-mail du parent
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" />
         </label>
-        <label>
-          Mot de passe (8 caractères minimum)
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} />
-        </label>
+        {mode !== 'forgot' && (
+          <label>
+            Mot de passe (8 caractères minimum)
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} />
+          </label>
+        )}
         {error && <p className="error-text" role="alert">{error}</p>}
         {info && <p className="info-text" role="status">{info}</p>}
         <button type="submit" className="btn btn--primary" disabled={!valid || busy}>
-          {busy ? 'Un instant…' : mode === 'signin' ? 'Se connecter' : 'Créer le compte famille'}
+          {busy ? 'Un instant…' : mode === 'signin' ? 'Se connecter' : mode === 'signup' ? 'Créer le compte famille' : 'Recevoir le lien par e-mail'}
         </button>
+        {mode === 'signin' && <button type="button" className="link-btn" onClick={() => { setMode('forgot'); setError(null); setInfo(null); }}>Mot de passe oublié ?</button>}
+        {mode === 'forgot' && <button type="button" className="link-btn" onClick={() => { setMode('signin'); setError(null); }}>Retour à la connexion</button>}
       </form>
       <button type="button" className="link-btn" onClick={useLocalOnly}>Utiliser sans compte sur cet appareil</button>
+    </Screen>
+  );
+}
+
+/** Ouverture depuis le lien "mot de passe oublié". */
+export function NewPasswordScreen() {
+  const { changePassword, finishRecovery } = useApp();
+  const [done, setDone] = useState(false);
+  return (
+    <Screen lined>
+      <h1 className="title">Nouveau mot de passe</h1>
+      {done ? (
+        <div className="card stack-sm">
+          <p className="info-text" role="status">Mot de passe changé. Utilisez-le désormais pour connecter vos appareils.</p>
+          <button type="button" className="btn btn--primary" onClick={finishRecovery}>Continuer</button>
+        </div>
+      ) : (
+        <div className="card">
+          <PasswordForm submitLabel="Enregistrer le mot de passe" onSubmit={async (pw) => { await changePassword(pw); setDone(true); }} />
+        </div>
+      )}
     </Screen>
   );
 }
