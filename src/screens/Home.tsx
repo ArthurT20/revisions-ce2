@@ -5,6 +5,7 @@ import { formatMinutes, weekDays } from '../domain/dates';
 import { balance, earnedPerDay, earnedThisWeek } from '../domain/wallet';
 import { Icons, IconButton, Screen, Star } from '../components/ui';
 import { questionIds } from '../domain/questions';
+import { primeSpeech } from '../components/speech';
 import type { Subject } from '../domain/types';
 
 const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -38,7 +39,7 @@ export function Home({ onPlay, onSwitchProfile }: { onPlay: (s: Subject) => void
             ['francais', 'Français', Icons.book, 'subject--fr'],
             ['anglais', 'Anglais', Icons.english, 'subject--en'],
           ] as const).map(([subject, name, icon, cls]) => (
-            <button type="button" key={subject} className={`subject ${cls}`} disabled={!active(subject)} onClick={() => onPlay(subject)}>
+            <button type="button" key={subject} className={`subject ${cls}`} disabled={!active(subject)} onClick={() => { primeSpeech(); onPlay(subject); }}>
               <span className="subject__icon">{icon}</span>
               <span className="subject__name">{name}</span>
               {!active(subject) && <span className="subject__soon">Rien d’activé</span>}

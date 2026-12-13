@@ -16,7 +16,7 @@ import type { StreakState } from '../domain/streak';
 import type { AppState, Subject } from '../domain/types';
 import { balance, earnEntry, earnedThisWeek, minutesToGrant } from '../domain/wallet';
 import { Icons, IconButton, Keypad, Screen, Star, Stars, TimerRing } from '../components/ui';
-import { canSpeak, speak } from '../components/speech';
+import { canSpeak, hasFrenchVoice, speak } from '../components/speech';
 
 type Phase =
   | { kind: 'question' }
@@ -140,9 +140,22 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
   }, [phase.kind, goNext]);
 
   // Dictée : le mot est lu à voix haute à chaque nouvelle question.
+  const [peek, setPeek] = useState(false);
+  const [noVoice, setNoVoice] = useState(false);
   useEffect(() => {
-    if (phase.kind === 'question' && question?.speak) speak(question.speak);
+    setPeek(false);
+    if (phase.kind !== 'question' || !question?.speak) return;
+    const word = question.speak;
+    const t = setTimeout(() => speak(word), 150);
+    const check = setTimeout(() => setNoVoice(!hasFrenchVoice()), 800);
+    return () => { clearTimeout(t); clearTimeout(check); };
   }, [question, phase.kind]);
+  // "Je n'entends rien" : le mot s'affiche 2 secondes.
+  useEffect(() => {
+    if (!peek) return;
+    const t = setTimeout(() => setPeek(false), 2000);
+    return () => clearTimeout(t);
+  }, [peek]);
 
   // Le champ texte garde le focus, pour que le clavier du téléphone reste ouvert.
   useEffect(() => {
@@ -241,6 +254,12 @@ export function Play({ subject, onExit }: { subject: Subject; onExit: () => void
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
             </button>
           )}
+          {question.speak && !ttsMissing && (
+            peek
+              ? <div className="big-word">{question.speak}</div>
+              : <button type="button" className="link-btn" onClick={() => setPeek(true)}>Je n’entends rien : afficher le mot 2 secondes</button>
+          )}
+          {question.speak && !ttsMissing && noVoice && <div className="notice small">Aucune voix française trouvée sur cet appareil. Vérifiez le volume, ou utilisez « afficher le mot ».</div>}
           {ttsMissing && <div className="notice">Lecture vocale indisponible sur cet appareil : le mot est <strong>{question.speak}</strong>.</div>}
           {question.kind === 'number' && (
             <div className={`${question.numBefore ?? ''}${question.numAfter ?? ''}`.length > 7 ? 'question question--long' : 'question'} aria-live="polite">
