@@ -223,3 +223,11 @@ button:disabled { cursor: not-allowed; }
 .sync-dot { width: 10px; height: 10px; border-radius: 5px; display: inline-block; margin-right: 6px; }
 .row--wrap { flex-wrap: wrap; }
 .account-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.btn--danger { background: #fff; color: #B83232; border: 1.5px solid #B83232; font-weight: 800; }
+.btn--danger:disabled { opacity: 0.5; }
+form .btn--danger:not(:disabled) { background: #B83232; color: #fff; }
+.check-row { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; cursor: pointer; }
+.check-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--blue); flex-shrink: 0; }
+.check-row > span { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.confirm-box { display: flex; flex-direction: column; gap: 10px; background: #FDECEC; border-radius: 12px; padding: 14px; }
+.confirm-box p { margin: 0; }

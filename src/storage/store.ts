@@ -31,6 +31,7 @@ export class LocalStore implements Store {
           maths: { ...base.settings.maths, ...parsed.settings?.maths },
         },
         records: { ...base.records, ...parsed.records },
+        resets: { ...base.resets, ...parsed.resets },
         version: 1,
       };
     } catch {

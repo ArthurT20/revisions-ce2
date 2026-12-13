@@ -11,6 +11,7 @@ export function defaultState(): AppState {
       maths: { chronoOn: true, chronoSeconds: 5, tables: [2, 3, 4, 5, 6] },
     },
     settingsUpdatedAt: '',
+    resets: { wallet: '', progress: '' },
     mastery: {},
     ledger: [],
     records: { maths: 0, francais: 0, anglais: 0 },

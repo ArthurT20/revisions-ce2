@@ -15,19 +15,39 @@ function newerMastery(a: Mastery, b: Mastery): Mastery {
   return a.seen >= b.seen ? a : b;
 }
 
+const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+const latest = (a: string, b: string) => (time(a) >= time(b) ? a : b);
+
 export function mergeStates(local: AppState, remote: AppState): AppState {
+  // Remises à zéro : la plus récente des deux s'applique partout.
+  const resets = {
+    wallet: latest(local.resets?.wallet ?? '', remote.resets?.wallet ?? ''),
+    progress: latest(local.resets?.progress ?? '', remote.resets?.progress ?? ''),
+  };
+  const walletCut = time(resets.wallet);
+  const progressCut = time(resets.progress);
+
   const ledgerById = new Map<string, LedgerEntry>();
-  for (const e of [...remote.ledger, ...local.ledger]) ledgerById.set(e.id, e);
+  for (const e of [...remote.ledger, ...local.ledger]) {
+    if (time(e.at) > walletCut) ledgerById.set(e.id, e);
+  }
   const ledger = [...ledgerById.values()].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
 
-  const mastery: Record<string, Mastery> = { ...remote.mastery };
-  for (const [id, m] of Object.entries(local.mastery)) {
-    mastery[id] = mastery[id] ? newerMastery(m, mastery[id]) : m;
+  const mastery: Record<string, Mastery> = {};
+  for (const side of [remote.mastery, local.mastery]) {
+    for (const [id, m] of Object.entries(side)) {
+      if (time(m.lastSeen) <= progressCut) continue;
+      mastery[id] = mastery[id] ? newerMastery(m, mastery[id]) : m;
+    }
   }
 
-  const records = { ...local.records };
-  for (const k of Object.keys(remote.records) as (keyof AppState['records'])[]) {
-    records[k] = Math.max(records[k] ?? 0, remote.records[k] ?? 0);
+  // Records : seuls comptent ceux des appareils déjà au courant de la dernière remise à zéro.
+  const records = { maths: 0, francais: 0, anglais: 0 };
+  for (const side of [local, remote]) {
+    if (time(side.resets?.progress) < progressCut) continue;
+    for (const k of Object.keys(records) as (keyof AppState['records'])[]) {
+      records[k] = Math.max(records[k], side.records[k] ?? 0);
+    }
   }
 
   // Réglages : le plus récent gagne. Un appareil jamais configuré (date vide) perd toujours.
@@ -39,6 +59,7 @@ export function mergeStates(local: AppState, remote: AppState): AppState {
     version: 1,
     settings: useLocal ? local.settings : remote.settings,
     settingsUpdatedAt: useLocal ? local.settingsUpdatedAt : remote.settingsUpdatedAt,
+    resets,
     mastery,
     ledger,
     records,

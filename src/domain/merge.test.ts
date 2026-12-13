@@ -44,3 +44,35 @@ describe('fusion entre appareils', () => {
     expect(mergeStates(fresh, remote).settings.childName).toBe('Léo');
   });
 });
+
+describe('remise à zéro', () => {
+  it('un appareil pas encore à jour ne ramène pas les anciennes données', async () => {
+    const { resetState } = await import('./reset');
+    const base = defaultState();
+    const old = {
+      ...base,
+      ledger: [earnEntry(5, 'maths', t(9)), earnEntry(5, 'maths', t(10))],
+      mastery: { 'mul:6:8': { ...emptyMastery(), level: 'mastered' as const, seen: 9, lastSeen: t(10).toISOString() } },
+      records: { maths: 10, francais: 0, anglais: 0 },
+    };
+    // L'ordinateur remet tout à zéro à 11 h, puis l'enfant gagne une série à 12 h.
+    const reset = resetState(old, { wallet: true, progress: true }, t(11));
+    const after = { ...reset, ledger: [earnEntry(5, 'maths', t(12))], records: { maths: 10, francais: 0, anglais: 0 } };
+    // Le téléphone, resté sur l'ancienne version, se synchronise.
+    const merged = mergeStates(old, after);
+    expect(balance(merged.ledger)).toBe(5);
+    expect(merged.mastery).toEqual({});
+    expect(merged.records.maths).toBe(10); // record refait après la remise à zéro
+    expect(mergeStates(after, old).ledger).toEqual(merged.ledger);
+  });
+
+  it('on peut remettre à zéro seulement la tirelire', async () => {
+    const { resetState } = await import('./reset');
+    const base = { ...defaultState(), ledger: [earnEntry(5, 'maths', t(9))], records: { maths: 7, francais: 0, anglais: 0 } };
+    const r = resetState(base, { wallet: true, progress: false }, t(10));
+    expect(r.ledger).toEqual([]);
+    expect(r.records.maths).toBe(7);
+    expect(mergeStates(base, r).records.maths).toBe(7);
+    expect(balance(mergeStates(base, r).ledger)).toBe(0);
+  });
+});

@@ -8,6 +8,7 @@ import { formatMinutes } from '../domain/dates';
 import { ALL_TABLES, MULTIPLIERS, multiplicationId } from '../domain/maths';
 import type { AppState, Level } from '../domain/types';
 import { adjustEntry, balance, earnedThisWeek, spendEntry } from '../domain/wallet';
+import { resetState } from '../domain/reset';
 import { Icons, IconButton, Screen, Stepper, Switch } from '../components/ui';
 import { PasswordForm } from '../components/PasswordForm';
 
@@ -97,6 +98,58 @@ function AccountSection() {
           <p className="muted small">Pour partager la progression entre plusieurs appareils, connectez un compte famille.</p>
           <button type="button" className="btn btn--small" onClick={() => { try { localStorage.removeItem('revisions-ce2:local-only'); } catch { /* rien */ } window.location.reload(); }}>Connecter un compte famille</button>
         </>
+      )}
+    </section>
+  );
+}
+
+function ResetSection() {
+  const { state, update } = useApp();
+  const [wallet, setWallet] = useState(true);
+  const [progress, setProgress] = useState(true);
+  const [confirming, setConfirming] = useState(false);
+  const [code, setCode] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  const wrongCode = code.length === 4 && code !== state.settings.parentCode;
+  const what = [wallet && 'la tirelire (solde et historique)', progress && 'la progression (niveaux et records)'].filter(Boolean).join(' et ');
+
+  return (
+    <section className="card stack-sm">
+      <h2 className="label">Remettre à zéro</h2>
+      <label className="check-row">
+        <input type="checkbox" checked={wallet} onChange={(e) => { setWallet(e.target.checked); setDone(null); }} />
+        <span><strong>Tirelire</strong><span className="muted small">Solde, minutes gagnées de la semaine et historique</span></span>
+      </label>
+      <label className="check-row">
+        <input type="checkbox" checked={progress} onChange={(e) => { setProgress(e.target.checked); setDone(null); }} />
+        <span><strong>Progression</strong><span className="muted small">Calculs maîtrisés ou à retravailler, meilleures séries</span></span>
+      </label>
+      <p className="muted small">Le prénom, le code parent et les réglages sont conservés. La remise à zéro s’applique à tous les appareils du compte.</p>
+      {done && <p className="info-text" role="status">{done}</p>}
+      {!confirming ? (
+        <button type="button" className="btn btn--danger" disabled={!wallet && !progress} onClick={() => { setConfirming(true); setCode(''); setDone(null); }}>
+          Remettre à zéro…
+        </button>
+      ) : (
+        <form className="confirm-box" onSubmit={(e) => {
+          e.preventDefault();
+          if (code !== state.settings.parentCode) return;
+          update((s) => resetState(s, { wallet, progress }, new Date()));
+          setConfirming(false);
+          setCode('');
+          setDone('C’est fait : ' + what + (wallet && progress ? ' ont' : ' a') + ' été remis à zéro.');
+        }}>
+          <p><strong>Effacer {what}{'\u202f'}?</strong> Cette action est définitive.</p>
+          <label className="list-row__text">Tapez votre code parent pour confirmer
+            <input className="code-input" value={code} inputMode="numeric" type="password" autoComplete="off" autoFocus
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+          </label>
+          {wrongCode && <p className="error-text">Code incorrect.</p>}
+          <div className="account-actions">
+            <button type="submit" className="btn btn--danger" disabled={code !== state.settings.parentCode}>Confirmer la remise à zéro</button>
+            <button type="button" className="btn btn--small" onClick={() => setConfirming(false)}>Annuler</button>
+          </div>
+        </form>
       )}
     </section>
   );
@@ -283,6 +336,7 @@ export function SettingsHome({ onBack, onMaths }: { onBack: () => void; onMaths:
         </div>
       </section>
       <AccountSection />
+      <ResetSection />
       <p className="muted small">Les changements s’appliquent dès la prochaine partie, sur tous les appareils connectés au compte. Une table désactivée garde sa progression.</p>
     </Screen>
   );

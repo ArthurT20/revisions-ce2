@@ -69,6 +69,11 @@ export interface AppState {
   settings: Settings;
   /** Date (ISO) de la dernière modification des réglages, pour la synchronisation. */
   settingsUpdatedAt: string;
+  /**
+   * Dates (ISO) des dernières remises à zéro faites par le parent.
+   * À la fusion entre appareils, tout ce qui est antérieur est ignoré.
+   */
+  resets: { wallet: string; progress: string };
   /** Maîtrise par identifiant de fait. */
   mastery: Record<string, Mastery>;
   ledger: LedgerEntry[];

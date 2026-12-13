@@ -82,3 +82,5 @@ src/
 - Un calcul est « maîtrisé » après 3 bonnes réponses en moins de 3 s, sur 2 jours différents.
 - Plafond de minutes gagnables par semaine (1h30 par défaut), du lundi au dimanche.
 - Le solde n'est jamais remis à zéro automatiquement ; seul le parent retire des minutes.
+- Le parent peut remettre à zéro la tirelire et/ou la progression (Réglages → Remettre à zéro, confirmation par le code).
+  La remise à zéro est datée : un appareil resté hors ligne ne peut pas ramener les anciennes données.
